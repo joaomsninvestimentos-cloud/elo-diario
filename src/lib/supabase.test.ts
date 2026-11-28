@@ -7,7 +7,14 @@ import {
   validateCloudConfig,
 } from './supabase';
 
-const valid = { url: 'https://abcxyz.supabase.co', anonKey: 'a'.repeat(60) };
+// JWT "anon" de mentira, só para validar o formato (não é credencial real)
+const fakeAnon = (() => {
+  const b64 = (obj: unknown) =>
+    btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ iss: 'supabase', ref: 'abcxyz', role: 'anon' })}.assinatura`;
+})();
+
+const valid = { url: 'https://abcxyz.supabase.co', anonKey: fakeAnon };
 
 describe('configuração da nuvem', () => {
   beforeEach(async () => {
@@ -24,12 +31,28 @@ describe('configuração da nuvem', () => {
     expect(validateCloudConfig({ ...valid, anonKey: 'curta' })).toMatch(/incompleta/);
     expect(
       validateCloudConfig({ ...valid, anonKey: `sb_secret_${'x'.repeat(50)}` }),
-    ).toMatch(/service_role/);
+    ).toMatch(/secreta/);
+  });
+
+  it('rejeita JWT com papel administrativo (service_role)', () => {
+    const b64 = (obj: unknown) =>
+      btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const serviceKey = `${b64({ alg: 'HS256' })}.${b64({ role: 'service_role' })}.abc`;
+    expect(validateCloudConfig({ ...valid, anonKey: serviceKey })).toMatch(/service_role/);
+  });
+
+  it('aceita a chave publicável no formato novo (sb_publishable_...)', () => {
+    const publishable = `sb_publishable_${'A1b2C3d4E5'.repeat(3)}`;
+    expect(validateCloudConfig({ ...valid, anonKey: publishable })).toBeNull();
+  });
+
+  it('aceita a chave anon no formato JWT', () => {
+    expect(validateCloudConfig(valid)).toBeNull();
   });
 
   it('aceita configuração válida e normaliza a URL', async () => {
     expect(validateCloudConfig(valid)).toBeNull();
-    await saveCloudConfig({ url: 'https://abcxyz.supabase.co/', anonKey: ` ${'a'.repeat(60)} ` });
+    await saveCloudConfig({ url: 'https://abcxyz.supabase.co/', anonKey: ` ${fakeAnon} ` });
     expect(getCloudConfig()?.url).toBe('https://abcxyz.supabase.co');
     expect(isCloudConfigured()).toBe(true);
   });
