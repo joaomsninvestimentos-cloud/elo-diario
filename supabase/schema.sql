@@ -23,6 +23,19 @@ create index if not exists notes_user_updated_idx
 alter table public.notes enable row level security;
 alter table public.notes force row level security;
 
+-- Permissões de tabela (sem isto, a API responde "permission denied" mesmo
+-- com as políticas certas). O RLS continua limitando linha por linha.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.notes to authenticated;
+-- papéis de 2025+ (chaves publishable/secret): o PostgREST usa estes papéis
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'authenticator') then
+    execute 'grant select, insert, update, delete on public.notes to authenticator';
+  end if;
+end
+$$;
+
 drop policy if exists "notes_select_own" on public.notes;
 create policy "notes_select_own" on public.notes
   for select using (auth.uid() = user_id);
@@ -42,6 +55,16 @@ create policy "notes_delete_own" on public.notes
 -- O id da página é gerado no aparelho (uuid v4), então o mesmo id pode ser
 -- enviado por dois aparelhos sem colidir com páginas de outra conta.
 -- A chave primária é global, mas a policy garante que ninguém escreve na conta alheia.
+
+-- Funções auxiliares usadas nas políticas devem ser executáveis pelo usuário logado.
+grant execute on function auth.uid() to authenticated;
+
+-- Confira as políticas criadas (deve listar 4 linhas: select, insert, update, delete):
+-- select policyname, cmd from pg_policies where tablename = 'notes';
+
+-- Confira as permissões de tabela (deve aparecer "authenticated=arwd"):
+-- select grantee, privilege_type from information_schema.role_table_grants
+--   where table_name = 'notes';
 
 -- Verificação rápida (deve retornar 0 linhas antes do primeiro uso):
 -- select count(*) from public.notes;
