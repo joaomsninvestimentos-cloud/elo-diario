@@ -21,7 +21,11 @@ describe('conectar a nuvem pelo app', () => {
     await user.click(await screen.findByText('Conectar'));
 
     await user.type(screen.getByPlaceholderText('https://seuprojeto.supabase.co'), 'https://teste123.supabase.co');
-    await user.type(screen.getByPlaceholderText('eyJhbGciOi…'), 'a'.repeat(60));
+    // chave publicável do formato novo, para cobrir o caso mais recente
+    await user.type(
+      screen.getByPlaceholderText('eyJhbGciOi…'),
+      `sb_publishable_${'A1b2C3d4E5'.repeat(3)}`,
+    );
     await user.click(screen.getByText('Conectar'));
 
     // tela de login aparece
