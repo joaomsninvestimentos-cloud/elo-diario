@@ -16,7 +16,7 @@ type Tab = 'text' | 'ink';
 
 export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) {
   const [draft, setDraft] = useState<Note>(note);
-  const [tab, setTab] = useState<Tab>('ink');
+  const [tab, setTab] = useState<Tab>('text');
   const [penOnly, setPenOnly] = useState(true);
   const [color, setColor] = useState(PEN_COLORS[0]);
   const [size, setSize] = useState(PEN_SIZES[1]);
@@ -178,17 +178,17 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
       <div className="tabs">
         <button
           type="button"
-          className={tab === 'ink' ? 'tab active' : 'tab'}
-          onClick={() => setTab('ink')}
-        >
-          Escrever
-        </button>
-        <button
-          type="button"
           className={tab === 'text' ? 'tab active' : 'tab'}
           onClick={() => setTab('text')}
         >
           Texto
+        </button>
+        <button
+          type="button"
+          className={tab === 'ink' ? 'tab active' : 'tab'}
+          onClick={() => setTab('ink')}
+        >
+          Escrever à mão
         </button>
       </div>
 
@@ -290,11 +290,19 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
               }));
             }}
           />
-          {draft.ink.length > 0 && (
+          {draft.ink.length > 0 ? (
             <button type="button" className="btn btn-ghost ocr-inline" onClick={runOcr} disabled={ocrBusy}>
               {ocrBusy
                 ? `Reconhecendo escrita… ${Math.round(ocrProgress * 100)}%`
-                : 'Reconhecer a escrita à mão desta página'}
+                : 'Passar a escrita à mão desta página para texto'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-ghost ocr-inline"
+              onClick={() => setTab('ink')}
+            >
+              Prefiro escrever à mão nesta página
             </button>
           )}
           {ocrMessage && <p className="ocr-message">{ocrMessage}</p>}
