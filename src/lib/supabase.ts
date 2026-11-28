@@ -32,14 +32,36 @@ const normalize = (config: CloudConfig): CloudConfig => ({
   anonKey: config.anonKey.trim(),
 });
 
+/**
+ * A chave pode vir em dois formatos:
+ * - legada: JWT começando com "eyJ" (a mais comum)
+ * - nova: "sb_publishable_..." (projetos criados a partir de 2025)
+ * Ambas são públicas e servem para o app; só a "service_role"/"sb_secret_" é recusada.
+ */
+const isPublishableKey = (key: string): boolean =>
+  /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(key) || /^sb_publishable_[A-Za-z0-9_-]{20,}$/.test(key);
+
 export const validateCloudConfig = (config: CloudConfig): string | null => {
   const { url, anonKey } = normalize(config);
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)) {
     return 'A URL deve ser algo como https://seuprojeto.supabase.co';
   }
-  if (anonKey.length < 40) return 'A chave anon parece incompleta.';
-  if (/^sb_secret_|^eyJ.*service_role/i.test(anonKey)) {
-    return 'Essa é a chave secreta (service_role). Use a chave "anon public".';
+  if (/^sb_secret_/i.test(anonKey)) {
+    return 'Essa é a chave secreta (secret key). Use a chave publicável (anon public / publishable).';
+  }
+  if (!isPublishableKey(anonKey)) {
+    return 'A chave parece incompleta. Copie a "anon public" (eyJ…) ou a "publishable" (sb_publishable_…).';
+  }
+  // JWT com "service_role" no corpo é a chave administrativa: nunca no app
+  if (anonKey.startsWith('eyJ')) {
+    try {
+      const payload = JSON.parse(atob(anonKey.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (payload?.role && payload.role !== 'anon') {
+        return `Essa chave tem papel "${payload.role}". Use a chave anon (papel "anon").`;
+      }
+    } catch {
+      return 'Não consegui ler essa chave. Copie novamente a "anon public".';
+    }
   }
   return null;
 };
