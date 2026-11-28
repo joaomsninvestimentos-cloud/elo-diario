@@ -861,3 +861,46 @@ textarea:focus {
   border-radius: 10px;
   padding: 8px 10px;
 }
+
+/* ---------- configuração da nuvem ---------- */
+
+.cloud-field {
+  display: grid;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.cloud-field input {
+  font-size: 0.85rem;
+}
+
+.tiny {
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.tiny code {
+  background: var(--accent-soft);
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-size: 0.7rem;
+}
+
+.banner-warn p {
+  margin: 0 0 10px;
+}
+
+.banner-warn .sheet-section {
+  border-top: none;
+  padding-top: 0;
+}
+
+.banner-warn h3 {
+  color: var(--ink-soft);
+}
+
+.banner-warn .btn-ghost {
+  border-color: var(--accent);
+}

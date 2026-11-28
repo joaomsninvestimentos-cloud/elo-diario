@@ -1,19 +1,102 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { getMeta, setMeta } from './db';
 
-const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
-const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
+/**
+ * Credenciais da nuvem.
+ *
+ * Duas origens, nesta ordem de prioridade:
+ * 1. Variáveis de build (`VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`) — usadas quando
+ *    o projeto é publicado com os secrets do GitHub.
+ * 2. Cadastro pelo próprio app (Ajustes → Nuvem), guardado só neste aparelho. Assim o
+ *    app funciona em qualquer hospedagem sem depender de configuração de build.
+ */
+const envUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
+const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '';
+const envConfigured = Boolean(envUrl && envKey);
 
-/** true quando o app foi configurado para usar a nuvem */
-export const cloudConfigured = Boolean(url && anonKey);
+const CONFIG_KEY = 'supabase-config';
 
-export const supabase: SupabaseClient | null = cloudConfigured
-  ? createClient(url!, anonKey!, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-      },
-    })
-  : null;
+export interface CloudConfig {
+  url: string;
+  anonKey: string;
+}
 
 export const TABLE = 'notes';
+
+let runtimeConfig: CloudConfig | null = null;
+let client: SupabaseClient | null = null;
+let clientUrl = '';
+
+const normalize = (config: CloudConfig): CloudConfig => ({
+  url: config.url.trim().replace(/\/+$/, ''),
+  anonKey: config.anonKey.trim(),
+});
+
+export const validateCloudConfig = (config: CloudConfig): string | null => {
+  const { url, anonKey } = normalize(config);
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)) {
+    return 'A URL deve ser algo como https://seuprojeto.supabase.co';
+  }
+  if (anonKey.length < 40) return 'A chave anon parece incompleta.';
+  if (/^sb_secret_|^eyJ.*service_role/i.test(anonKey)) {
+    return 'Essa é a chave secreta (service_role). Use a chave "anon public".';
+  }
+  return null;
+};
+
+/** lê a configuração salva no aparelho (chamar uma vez na inicialização) */
+export const initCloud = async (): Promise<void> => {
+  const stored = await getMeta<CloudConfig | null>(CONFIG_KEY, null);
+  if (stored) runtimeConfig = normalize(stored);
+};
+
+export const saveCloudConfig = async (config: CloudConfig): Promise<void> => {
+  const normalized = normalize(config);
+  const problem = validateCloudConfig(normalized);
+  if (problem) throw new Error(problem);
+  await setMeta(CONFIG_KEY, normalized);
+  runtimeConfig = normalized;
+  // força a criação de um cliente novo com as credenciais novas
+  client = null;
+  clientUrl = '';
+  notifyCloudChange();
+};
+
+export const clearCloudConfig = async (): Promise<void> => {
+  await setMeta(CONFIG_KEY, null);
+  runtimeConfig = null;
+  client = null;
+  clientUrl = '';
+  notifyCloudChange();
+};
+
+const notifyCloudChange = () => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('elo:cloud-change'));
+};
+
+export const getCloudConfig = (): CloudConfig | null => {
+  if (runtimeConfig) return runtimeConfig;
+  if (envConfigured) return { url: envUrl, anonKey: envKey };
+  return null;
+};
+
+/** true quando já existe alguma nuvem configurada (build ou aparelho) */
+export const isCloudConfigured = (): boolean => Boolean(getCloudConfig());
+
+/** true quando veio das variáveis de build — nesse caso não dá para trocar pelo app */
+export const isCloudFromEnv = (): boolean => !runtimeConfig && envConfigured;
+
+export const getSupabase = (): SupabaseClient | null => {
+  const config = getCloudConfig();
+  if (!config) return null;
+  if (client && clientUrl === config.url) return client;
+  client = createClient(config.url, config.anonKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+    },
+  });
+  clientUrl = config.url;
+  return client;
+};

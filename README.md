@@ -28,6 +28,7 @@ passo abaixo) para usar de verdade.
 | **Bloqueio por PIN** (4–8 dígitos, PBKDF2) | ✅ |
 | **Biometria** do aparelho para desbloquear | ✅ |
 | Hospedagem HTTPS automática (GitHub Pages) | ✅ |
+| Conectar a nuvem **pelo próprio app** (sem mexer em build) | ✅ |
 
 ## Como o desenho é guardado
 
@@ -67,36 +68,53 @@ o que evita o vaivém infinito entre aparelhos. Há testes cobrindo esses casos:
    Para uso pessoal, desligue **Confirm email** (Authentication → Sign In / Providers →
    Email) se não quiser confirmar por e-mail a cada aparelho.
 
-### 2. Rodar no seu computador
+### 2. Conectar o app ao seu projeto
+
+Há dois caminhos — **o primeiro não precisa de nada além do celular**.
+
+**A) Pelo próprio app (mais simples)**
+
+1. Publique o site (passo 3) ou abra `npm run dev`.
+2. Na tela de entrada, toque em **“Conectar à nuvem”**.
+3. Cole a **Project URL** e a chave **anon public** do Supabase e toque em **Conectar**.
+4. Crie a conta e entre. Repita a conexão nos outros dois aparelhos com as mesmas
+   credenciais e entre com a mesma conta.
+
+As credenciais ficam guardadas só naquele aparelho (IndexedDB). A chave `anon` é
+pública por design; quem protege as páginas é o RLS do Postgres.
+
+**B) Na publicação (para não repetir em cada aparelho)**
+
+Cadastre os secrets `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` em
+**Settings → Secrets and variables → Actions**. Aí o site já sai conectado e basta
+fazer login nos aparelhos.
+
+### 3. Rodar no seu computador
 
 ```bash
 npm install
-cp .env.example .env      # cole a URL e a anon key do Supabase
-npm run dev               # abra o endereço mostrado, de preferência pelo IP da rede
+npm run dev
 ```
 
-Para testar no celular e no tablet na mesma rede, use `npm run dev -- --host` e abra
+Para testar no celular e no tablet na mesma rede: `npm run dev -- --host` e abra
 `http://SEU-IP-LOCAL:5173` nos aparelhos.
 
-### 3. Publicar com HTTPS
+### 4. Publicar com HTTPS
 
 1. Envie o código para o GitHub (branch `main`).
 2. No repositório: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-3. Em **Settings → Secrets and variables → Actions → New repository secret**, crie:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-4. Cada push em `main` publica sozinho em `https://SEU-USUARIO.github.io/elo-diario/`.
-5. Abra esse endereço no celular e no tablet e use **Adicionar à tela inicial** para
-   instalar como aplicativo.
+3. Cada push em `main` publica em `https://SEU-USUARIO.github.io/elo-diario/`.
+4. Abra esse endereço nos aparelhos e use **Adicionar à tela inicial**.
 
-> A chave `anon` pode ficar no build: ela é pública por design. Quem protege os dados é
-> o Row Level Security do Postgres — cada conta só alcança as próprias linhas.
-> **Nunca** coloque a chave `service_role` no app nem no repositório.
+> Se o Pages ainda não estiver ligado, o workflow continua gerando o site: baixe em
+> **Actions → Publicar no GitHub Pages → Artifacts → elo-diario-dist** e hospede em
+> qualquer serviço estático (Netlify, Vercel, Cloudflare Pages) — todos dão HTTPS.
 
 ### Credenciais e dados pessoais
 
 - `.env` está no `.gitignore` e não é versionado; só `.env.example` (sem valores) vai
   para o GitHub.
+- Credenciais digitadas no app ficam apenas no IndexedDB daquele aparelho.
 - Nenhuma senha, chave privada ou página de diário é versionada. O banco e o backup
   ficam fora do Git.
 

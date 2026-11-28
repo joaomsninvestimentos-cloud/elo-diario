@@ -35,8 +35,17 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
       - name: Fallback SPA 404
         run: cp dist/index.html dist/404.html
+      # O site pronto fica em Actions → run → Artifacts, mesmo que o Pages ainda
+      # não esteja ligado (assim dá para hospedar em qualquer serviço estático).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elo-diario-dist
+          path: dist
+          retention-days: 14
       - uses: actions/configure-pages@v5
+        continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
+        continue-on-error: true
         with:
           path: dist
 

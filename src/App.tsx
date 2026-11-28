@@ -183,7 +183,7 @@ export default function App() {
     );
   }
 
-  if (cloud && !session) return <LoginScreen />;
+  if (cloud && !session) return <LoginScreen onCloudChange={() => window.location.reload()} />;
 
   const activeNote =
     view.name === 'editor' ? notes.find((item) => item.id === view.id) ?? null : null;

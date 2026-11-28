@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useAuth } from '../lib/auth';
+import CloudSetup from '../components/CloudSetup';
 
-export default function LoginScreen() {
+export default function LoginScreen({ onCloudChange }: { onCloudChange?: () => void }) {
   const { signIn, signUp, cloud } = useAuth();
+  const [setupOpen, setSetupOpen] = useState(!cloud);
   const [mode, setMode] = useState<'in' | 'up'>('in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -45,10 +47,13 @@ export default function LoginScreen() {
           </div>
         </div>
 
-        {!cloud && (
+        {!cloud && setupOpen && (
           <div className="banner banner-warn">
-            A nuvem ainda não está configurada. Crie o arquivo <code>.env</code> com
-            <code> VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_ANON_KEY</code> — veja o README.
+            <p>
+              Para sincronizar entre os aparelhos, conecte seu projeto Supabase abaixo. Sem
+              isso, o diário funciona só neste aparelho.
+            </p>
+            <CloudSetup onChanged={() => onCloudChange?.()} />
           </div>
         )}
 
@@ -84,6 +89,11 @@ export default function LoginScreen() {
           <button type="submit" className="btn btn-primary" disabled={busy || !cloud}>
             {busy ? 'Aguarde…' : mode === 'in' ? 'Entrar' : 'Criar conta'}
           </button>
+          {!cloud && (
+            <button type="button" className="btn btn-ghost" onClick={() => setSetupOpen((v) => !v)}>
+              {setupOpen ? 'Usar só neste aparelho' : 'Conectar à nuvem'}
+            </button>
+          )}
         </form>
 
         <button
