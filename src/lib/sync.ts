@@ -1,4 +1,4 @@
-import { supabase, TABLE, cloudConfigured } from './supabase';
+import { getSupabase, isCloudConfigured, TABLE } from './supabase';
 import { getAllNotes, putNotes, loadSyncMeta, saveSyncMeta } from './db';
 import type { Note } from './types';
 
@@ -119,7 +119,8 @@ export interface SyncResult {
 }
 
 export const syncNow = async (userId: string): Promise<SyncResult> => {
-  if (!cloudConfigured || !supabase) {
+  const supabase = getSupabase();
+  if (!isCloudConfigured() || !supabase) {
     return { pushed: 0, pulled: 0, skipped: true, error: 'Nuvem não configurada.' };
   }
 

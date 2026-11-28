@@ -3,6 +3,7 @@ import { useAuth } from '../lib/auth';
 import { exportAll, importAll } from '../lib/db';
 import type { SyncMeta } from '../lib/types';
 import LockSettingsSection from './LockSettings';
+import CloudSetup from './CloudSetup';
 import type { LockSettings } from '../lib/lock';
 
 interface Props {
@@ -63,6 +64,8 @@ export default function SettingsSheet({
       <div className="sheet" onClick={(event) => event.stopPropagation()}>
         <div className="sheet-handle" />
         <h2>Conta e backup</h2>
+
+        <CloudSetup onChanged={onReload} />
 
         <section className="sheet-section">
           <h3>Conta</h3>
