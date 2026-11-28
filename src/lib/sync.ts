@@ -1,4 +1,5 @@
 import { getSupabase, isCloudConfigured, TABLE } from './supabase';
+import { friendlySyncError } from './errors';
 import { getAllNotes, putNotes, loadSyncMeta, saveSyncMeta } from './db';
 import type { Note } from './types';
 
@@ -153,7 +154,7 @@ export const syncNow = async (userId: string): Promise<SyncResult> => {
     await saveSyncMeta({ ...meta, lastPulledAt: now, lastSyncedAt: now, lastError: null });
     return { pushed: toPush.length, pulled: merged.length, skipped: false };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = friendlySyncError(error);
     await saveSyncMeta({ ...meta, lastError: message });
     return { pushed: 0, pulled: 0, skipped: false, error: message };
   }
