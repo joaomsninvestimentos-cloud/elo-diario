@@ -29,7 +29,7 @@ describe('App sem nuvem configurada (modo local)', () => {
     await user.type(title, 'Primeiro dia');
     expect((title as HTMLInputElement).value).toBe('Primeiro dia');
 
-    await user.click(screen.getByText('Texto'));
+    // digitar vem primeiro: a página já abre na aba de texto
     const body = screen.getByPlaceholderText('Escreva aqui o texto do diário…');
     await user.type(body, 'Hoje comecei o diário.');
     expect((body as HTMLTextAreaElement).value).toBe('Hoje comecei o diário.');
@@ -86,5 +86,34 @@ describe('bloqueio por PIN', () => {
     renderApp();
     expect(await screen.findByText('Nova página')).toBeTruthy();
     expect(screen.queryByText(/Digite seu PIN/)).toBeNull();
+  });
+});
+
+describe('ordem das abas do editor', () => {
+  it('abre na aba Texto, com digitar antes de escrever à mão', async () => {
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByText('Nova página'));
+
+    const textarea = await screen.findByPlaceholderText('Escreva aqui o texto do diário…');
+    expect(textarea).toBeTruthy();
+
+    const tabs = screen.getAllByRole('button').filter((button) =>
+      ['Texto', 'Escrever à mão'].includes(button.textContent ?? ''),
+    );
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Texto', 'Escrever à mão']);
+    // a aba de texto é a ativa
+    expect(tabs[0].className).toContain('active');
+  });
+
+  it('leva para a escrita à mão quando o texto está vazio', async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(await screen.findByText('Nova página'));
+
+    await user.click(await screen.findByText('Prefiro escrever à mão nesta página'));
+    expect(screen.getByText('Só caneta')).toBeTruthy();
+    expect(screen.queryByPlaceholderText('Escreva aqui o texto do diário…')).toBeNull();
   });
 });
