@@ -426,9 +426,16 @@ textarea:focus {
 .editor {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 40px);
-  min-height: 460px;
+  height: calc(100dvh - 24px);
   overflow: hidden;
+}
+
+.editor-header {
+  flex: 0 0 auto;
+}
+
+.tabs {
+  flex: 0 0 auto;
 }
 
 .editor-header {
@@ -500,7 +507,7 @@ textarea:focus {
   border: 1px solid var(--line);
   overflow: hidden;
   /* altura vem do flex do editor; o canvas ocupa todo o espaço disponível */
-  min-height: 240px;
+  min-height: 140px;
   touch-action: none;
 }
 
@@ -530,9 +537,10 @@ textarea:focus {
 .pen-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
-  margin-top: 12px;
+  margin-top: 10px;
+  flex: 0 0 auto;
 }
 
 .pen-group {
@@ -919,4 +927,90 @@ textarea:focus {
   color: var(--ink-faint);
   pointer-events: none;
   z-index: 2;
+}
+
+/* ---------- tablet e celular na horizontal ---------- */
+
+@media (orientation: landscape) and (max-height: 900px) {
+  .app-shell {
+    padding-top: max(env(safe-area-inset-top), 6px);
+    padding-bottom: max(env(safe-area-inset-bottom), 6px);
+  }
+
+  .editor {
+    height: calc(100dvh - 16px);
+  }
+
+  .editor-header {
+    margin-bottom: 8px;
+  }
+
+  /* título e abas na mesma linha economizam altura */
+  .editor-title {
+    font-size: 1rem;
+  }
+
+  .tabs {
+    margin-bottom: 8px;
+    max-width: 320px;
+  }
+
+  .tab {
+    padding: 6px;
+    font-size: 0.8rem;
+  }
+
+  /* desenho à esquerda, ferramentas à direita */
+  .ink-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 250px;
+    gap: 10px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .ink-layout .canvas-wrap {
+    min-height: 0;
+  }
+
+  .ink-layout .pen-bar {
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 0;
+    overflow-y: auto;
+    gap: 8px;
+  }
+
+  .ink-layout .pen-group {
+    justify-content: center;
+  }
+
+  .ink-layout .pen-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    overflow: visible;
+  }
+
+  .ink-layout .tool-button {
+    padding: 9px 6px;
+    font-size: 0.75rem;
+  }
+
+  .text-wrap {
+    overflow-y: auto;
+  }
+
+  .body-input {
+    min-height: 120px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .editor-title-wrap .editor-sub {
+    display: none;
+  }
+  .pin-pad {
+    max-width: 260px;
+  }
 }

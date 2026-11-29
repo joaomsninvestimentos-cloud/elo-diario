@@ -17,7 +17,8 @@ type Tab = 'text' | 'ink';
 export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) {
   const [draft, setDraft] = useState<Note>(note);
   const [tab, setTab] = useState<Tab>('text');
-  const [penOnly, setPenOnly] = useState(true);
+  // a caneta capacitiva chega como "touch"; travar o dedo por padrão deixava a tela sem resposta
+  const [penOnly, setPenOnly] = useState(false);
   const [color, setColor] = useState(PEN_COLORS[0]);
   const [size, setSize] = useState(PEN_SIZES[1]);
   const [tool, setTool] = useState<'pen' | 'eraser'>('pen');
@@ -193,7 +194,7 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
       </div>
 
       {tab === 'ink' ? (
-        <>
+        <div className="ink-layout">
           <div className="canvas-wrap">
             <InkCanvas
               ink={draft.ink}
@@ -276,7 +277,7 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
             </div>
           </div>
           {ocrMessage && <p className="ocr-message">{ocrMessage}</p>}
-        </>
+        </div>
       ) : (
         <div className="text-wrap">
           <textarea
