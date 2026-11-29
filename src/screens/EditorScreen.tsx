@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import InkCanvas from '../components/InkCanvas';
 import type { Note, Stroke } from '../lib/types';
 import { noteLabel } from '../lib/types';
-import { PEN_COLORS, PEN_SIZES, inkToDataUrl } from '../lib/ink';
+import { PEN_COLORS, PEN_SIZES, SMOOTHING_LABEL, inkToDataUrl, type Smoothing } from '../lib/ink';
 import { extractText } from '../lib/ocr';
 
 interface Props {
@@ -22,6 +22,15 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
   const [color, setColor] = useState(PEN_COLORS[0]);
   const [size, setSize] = useState(PEN_SIZES[1]);
   const [tool, setTool] = useState<'pen' | 'eraser'>('pen');
+  const [smoothing, setSmoothing] = useState<Smoothing>(() => {
+    const saved = localStorage.getItem('elo:smoothing');
+    return saved === 'off' || saved === 'light' || saved === 'strong' ? saved : 'light';
+  });
+
+  const chooseSmoothing = (value: Smoothing) => {
+    setSmoothing(value);
+    localStorage.setItem('elo:smoothing', value);
+  };
   const [title, setTitle] = useState(note.title);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
@@ -203,6 +212,7 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
               size={tool === 'eraser' ? 12 : size}
               tool={tool}
               penOnly={penOnly}
+              smoothing={smoothing}
             />
             <div className="page-lines" aria-hidden />
             {!draft.ink.length && (
@@ -257,6 +267,18 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
               </button>
               <button type="button" className="tool-button" onClick={clearPage} disabled={!draft.ink.length}>
                 Limpar
+              </button>
+              <button
+                type="button"
+                className={smoothing === 'off' ? 'tool-button' : 'tool-button active'}
+                onClick={() =>
+                  chooseSmoothing(
+                    smoothing === 'off' ? 'light' : smoothing === 'light' ? 'strong' : 'off',
+                  )
+                }
+                title="Suaviza o tremor da mão e arredonda as curvas"
+              >
+                {smoothing === 'off' ? 'Sem suavizar' : `Traço ${SMOOTHING_LABEL[smoothing].toLowerCase()}`}
               </button>
               <button
                 type="button"
