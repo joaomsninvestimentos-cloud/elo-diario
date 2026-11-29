@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import Clock from './Clock';
 
-describe('Clock (hora sempre à vista)', () => {
+describe('Clock (data e hora sempre à vista)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -11,32 +11,33 @@ describe('Clock (hora sempre à vista)', () => {
     vi.useRealTimers();
   });
 
-  it('mostra a hora no formato HH:MM', () => {
-    vi.setSystemTime(new Date(2026, 10, 28, 14, 7));
+  it('mostra hora, minuto e segundo', () => {
+    vi.setSystemTime(new Date(2026, 10, 28, 14, 7, 9));
     render(<Clock />);
-    expect(screen.getByRole('timer').textContent).toContain('14:07');
+    expect(screen.getByRole('timer').textContent).toContain('14:07:09');
   });
 
-  it('não mostra segundos', () => {
-    vi.setSystemTime(new Date(2026, 10, 28, 9, 3, 45));
+  it('mostra a data com dia e mês', () => {
+    vi.setSystemTime(new Date(2026, 10, 28, 14, 7, 9));
     render(<Clock />);
-    expect(screen.getByRole('timer').textContent).not.toContain('45');
+    expect(screen.getByRole('timer').textContent).toContain('28/11');
   });
 
-  it('vira o minuto sozinho', () => {
-    vi.setSystemTime(new Date(2026, 10, 28, 21, 59, 30));
+  it('conta os segundos sozinho', () => {
+    vi.setSystemTime(new Date(2026, 10, 28, 21, 59, 58));
     render(<Clock />);
-    expect(screen.getByRole('timer').textContent).toContain('21:59');
+    expect(screen.getByRole('timer').textContent).toContain('21:59:58');
 
-    vi.setSystemTime(new Date(2026, 10, 28, 22, 0, 5));
+    vi.setSystemTime(new Date(2026, 10, 28, 22, 0, 2));
     act(() => {
-      vi.advanceTimersByTime(35_000);
+      vi.advanceTimersByTime(1100);
     });
-    expect(screen.getByRole('timer').textContent).toContain('22:00');
+    // o relógio anda junto com o tempo (segundos avançam sozinhos)
+    expect(screen.getByRole('timer').textContent).toContain('22:00:');
   });
 
   it('tem rótulo acessível', () => {
     render(<Clock />);
-    expect(screen.getByLabelText('Hora atual')).toBeTruthy();
+    expect(screen.getByLabelText('Data e hora atual')).toBeTruthy();
   });
 });

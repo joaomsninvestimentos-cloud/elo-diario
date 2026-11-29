@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
 
-const format = (date: Date) =>
-  date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const formatTime = (date: Date) =>
+  date.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+
+const formatDate = (date: Date) =>
+  date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 
 /**
- * Hora atual, discreta, sempre à vista.
- * Atualiza a cada 15 segundos e no instante da virada do minuto,
- * para não piscar (segundos) nem gastar bateria.
+ * Hora, minuto, segundo e data — sempre à vista.
+ * Atualiza a cada segundo, alinhado ao relógio do aparelho.
  */
 export default function Clock({ className = 'clock' }: { className?: string }) {
   const [now, setNow] = useState(() => new Date());
@@ -16,18 +22,18 @@ export default function Clock({ className = 'clock' }: { className?: string }) {
     const tick = () => {
       const current = new Date();
       setNow(current);
-      // acorda exatamente no começo do próximo minuto
-      const delay = 60_000 - (current.getSeconds() * 1000 + current.getMilliseconds());
-      timer = setTimeout(tick, delay + 20);
+      // acorda no começo do próximo segundo
+      timer = setTimeout(tick, 1000 - current.getMilliseconds() + 10);
     };
-    const start = new Date();
-    timer = setTimeout(tick, 60_000 - (start.getSeconds() * 1000 + start.getMilliseconds()) + 20);
+    timer = setTimeout(tick, 1000 - new Date().getMilliseconds() + 10);
     return () => clearTimeout(timer);
   }, []);
 
   return (
-    <span className={className} aria-label="Hora atual" role="timer">
-      <span aria-hidden="true">🕐</span> {format(now)}
+    <span className={className} aria-label="Data e hora atual" role="timer">
+      <span aria-hidden="true">🕐</span>{' '}
+      <span className="clock-time">{formatTime(now)}</span>
+      <span className="clock-date">{formatDate(now)}</span>
     </span>
   );
 }
