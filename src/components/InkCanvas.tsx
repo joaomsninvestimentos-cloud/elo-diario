@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { Stroke, StrokePoint } from '../lib/types';
 import { PAGE_WIDTH, drawStroke, newStrokeId, pointFromEvent } from '../lib/ink';
 
@@ -21,7 +21,9 @@ export default function InkCanvas({ ink, onChange, color, size, tool, penOnly = 
   const pointerIdRef = useRef<number | null>(null);
   const erasingRef = useRef(false);
   const dprRef = useRef(1);
-  const [penSeen, setPenSeen] = useState(false);
+  // guarda qual tipo de ponteiro desenhou por último ("pen" ou "touch").
+  // É um ref (e não estado) para valer imediatamente, sem esperar re-render.
+  const lastPointerType = useRef<string | null>(null);
 
   const repaint = useCallback(() => {
     const canvas = canvasRef.current;
@@ -76,12 +78,21 @@ export default function InkCanvas({ ink, onChange, color, size, tool, penOnly = 
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    if (event.pointerType === 'pen') {
-      if (!penSeen) setPenSeen(true);
+    const pointerType = event.pointerType;
+
+    /**
+     * Rejeição de palma.
+     * Antes, o primeiro toque de dedo era sempre ignorado (e a caneta
+     * capacitiva, que o Android reporta como "touch", também era bloqueada).
+     * Agora o dedo/caneta capacitiva desenha normalmente; ele só é ignorado
+     * quando a última coisa que desenhou foi uma caneta ativa (stylus com
+     * pressão), que é o caso real de palma apoiada na tela.
+     */
+    if (pointerType === 'pen') {
+      lastPointerType.current = 'pen';
     } else {
-      // dedo: só desenha se o modo "só caneta" estiver desligado
-      // (ou se a caneta nunca foi usada neste aparelho)
-      if (penOnly || penSeen) return;
+      if (penOnly && lastPointerType.current === 'pen') return;
+      lastPointerType.current = 'touch';
     }
 
     event.preventDefault();
@@ -129,16 +140,23 @@ export default function InkCanvas({ ink, onChange, color, size, tool, penOnly = 
     repaint();
   };
 
-  const finish = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (pointerIdRef.current !== event.pointerId) return;
-    drawingRef.current = false;
-    pointerIdRef.current = null;
-
+  /** fecha o traço atual e devolve a tinta atualizada (fonte única da verdade) */
+  const commitStroke = useCallback((): Stroke[] => {
     const live = liveRef.current;
     liveRef.current = null;
     erasingRef.current = false;
+    drawingRef.current = false;
+    pointerIdRef.current = null;
 
-    if (live && live.points.length) onChange([...ink, live]);
+    if (!live || !live.points.length) return ink;
+    const next = [...ink, live];
+    onChange(next);
+    return next;
+  }, [ink, onChange]);
+
+  const finish = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pointerIdRef.current !== event.pointerId) return;
+    commitStroke();
     repaint();
   };
 
@@ -150,6 +168,7 @@ export default function InkCanvas({ ink, onChange, color, size, tool, penOnly = 
       onPointerMove={handlePointerMove}
       onPointerUp={finish}
       onPointerCancel={finish}
+      onLostPointerCapture={finish}
       onContextMenu={(event) => event.preventDefault()}
       style={{ touchAction: 'none', cursor: tool === 'eraser' ? 'cell' : 'crosshair' }}
     />

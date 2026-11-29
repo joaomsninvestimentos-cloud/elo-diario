@@ -113,7 +113,7 @@ describe('ordem das abas do editor', () => {
     await user.click(await screen.findByText('Nova página'));
 
     await user.click(await screen.findByText('Prefiro escrever à mão nesta página'));
-    expect(screen.getByText('Só caneta')).toBeTruthy();
+    expect(screen.getByText('Travar dedo com caneta')).toBeTruthy();
     expect(screen.queryByPlaceholderText('Escreva aqui o texto do diário…')).toBeNull();
   });
 });
