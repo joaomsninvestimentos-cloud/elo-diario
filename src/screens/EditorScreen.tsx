@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Clock from '../components/Clock';
 import InkCanvas from '../components/InkCanvas';
 import type { Note, Stroke } from '../lib/types';
 import { noteLabel } from '../lib/types';
@@ -173,6 +174,7 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
                 })}
           </span>
         </div>
+        <Clock className="clock clock-editor" />
         <button
           type="button"
           className="icon-button"
