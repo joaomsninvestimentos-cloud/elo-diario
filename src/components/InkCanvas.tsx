@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { Stroke, StrokePoint } from '../lib/types';
-import { PAGE_WIDTH, drawStroke, newStrokeId, pointFromEvent } from '../lib/ink';
+import { PAGE_WIDTH, drawStroke, newStrokeId, pointFromEvent, smoothStroke, type Smoothing } from '../lib/ink';
 
 interface Props {
   ink: Stroke[];
@@ -10,11 +10,21 @@ interface Props {
   tool: 'pen' | 'eraser';
   /** aceita só a caneta e ignora o toque do dedo (evita marcas da mão) */
   penOnly?: boolean;
+  /** suavização aplicada ao traço quando ele termina */
+  smoothing?: Smoothing;
 }
 
 const ERASER_RADIUS = 0.028;
 
-export default function InkCanvas({ ink, onChange, color, size, tool, penOnly = true }: Props) {
+export default function InkCanvas({
+  ink,
+  onChange,
+  color,
+  size,
+  tool,
+  penOnly = false,
+  smoothing = 'light',
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const liveRef = useRef<Stroke | null>(null);
   const drawingRef = useRef(false);
@@ -149,10 +159,11 @@ export default function InkCanvas({ ink, onChange, color, size, tool, penOnly = 
     pointerIdRef.current = null;
 
     if (!live || !live.points.length) return ink;
-    const next = [...ink, live];
+    // suaviza só o traço novo: o que já existe não muda
+    const next = [...ink, smoothStroke(live, smoothing)];
     onChange(next);
     return next;
-  }, [ink, onChange]);
+  }, [ink, onChange, smoothing]);
 
   const finish = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (pointerIdRef.current !== event.pointerId) return;

@@ -12,6 +12,62 @@ export const PEN_SIZES = [2, 3.5, 6, 10];
 
 const TAU = Math.PI * 2;
 
+/** quanto o traço é suavizado: 0 deixa o tremor do dedo, 1 arredonda tudo */
+export type Smoothing = 'off' | 'light' | 'strong';
+
+export const SMOOTHING_LABEL: Record<Smoothing, string> = {
+  off: 'Natural',
+  light: 'Suave',
+  strong: 'Muito suave',
+};
+
+/** filtro exponencial: cada ponto se aproxima do bruto sem perder o desenho */
+const smoothPoints = (points: StrokePoint[], strength: number): StrokePoint[] => {
+  if (strength <= 0 || points.length < 3) return points;
+  const out: StrokePoint[] = [points[0]];
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const prev = out[out.length - 1];
+    const current = points[i];
+    out.push({
+      x: prev.x + (current.x - prev.x) * (1 - strength),
+      y: prev.y + (current.y - prev.y) * (1 - strength),
+      p: prev.p + (current.p - prev.p) * (1 - strength * 0.5),
+    });
+  }
+  out.push(points[points.length - 1]);
+  return out;
+};
+
+/** Chaikin: transforma a linha "quebrada" em curva arredondada */
+const chaikin = (points: StrokePoint[], passes = 1): StrokePoint[] => {
+  let current = points;
+  for (let pass = 0; pass < passes; pass += 1) {
+    if (current.length < 3) return current;
+    const next: StrokePoint[] = [current[0]];
+    for (let i = 0; i < current.length - 1; i += 1) {
+      const a = current[i];
+      const b = current[i + 1];
+      next.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25, p: (a.p + b.p) / 2 });
+      next.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75, p: (a.p + b.p) / 2 });
+    }
+    next.push(current[current.length - 1]);
+    current = next;
+  }
+  return current;
+};
+
+/** aplica a suavização escolhida a um traço novo (na hora de salvar) */
+export const smoothStroke = (stroke: Stroke, smoothing: Smoothing): Stroke => {
+  if (smoothing === 'off') return stroke;
+  const strength = smoothing === 'light' ? 0.35 : 0.55;
+  const filtered = smoothPoints(stroke.points, strength);
+  const curved = chaikin(filtered, smoothing === 'strong' ? 2 : 1);
+  const maxPoints = 1200;
+  const step = Math.ceil(curved.length / maxPoints);
+  const sampled = step > 1 ? curved.filter((_, index) => index % step === 0) : curved;
+  return { ...stroke, points: sampled };
+};
+
 /** Pontos por traço — usado para amostrar a pressão suavemente. */
 const pressureFactor = (p: number) => 0.45 + p * 0.85;
 
@@ -38,6 +94,33 @@ export const drawStroke = (
     ctx.beginPath();
     ctx.arc(pts[0].x * width, pts[0].y * height, Math.max(r, 0.7), 0, TAU);
     ctx.fill();
+    return;
+  }
+
+  if (pts.length > 2) {
+    // traço curvo: cada ponto vira controle de uma curva quadrática (sem quinas)
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    let from = { x: pts[0].x * width, y: pts[0].y * height };
+    for (let i = 1; i < pts.length - 1; i += 1) {
+      const control = { x: pts[i].x * width, y: pts[i].y * height };
+      const to = {
+        x: ((pts[i].x + pts[i + 1].x) / 2) * width,
+        y: ((pts[i].y + pts[i + 1].y) / 2) * height,
+      };
+      ctx.beginPath();
+      ctx.lineWidth = Math.max(base * pressureFactor(pts[i].p), 0.7);
+      ctx.moveTo(from.x, from.y);
+      ctx.quadraticCurveTo(control.x, control.y, to.x, to.y);
+      ctx.stroke();
+      from = to;
+    }
+    const last = pts[pts.length - 1];
+    ctx.beginPath();
+    ctx.lineWidth = Math.max(base * pressureFactor(last.p), 0.7);
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(last.x * width, last.y * height);
+    ctx.stroke();
     return;
   }
 
