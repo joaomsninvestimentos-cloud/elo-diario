@@ -4,6 +4,7 @@ import { exportAll, importAll } from '../lib/db';
 import type { SyncMeta } from '../lib/types';
 import LockSettingsSection from './LockSettings';
 import CloudSetup from './CloudSetup';
+import { BUILD_ID, hardRefresh } from '../lib/version';
 import type { LockSettings } from '../lib/lock';
 
 interface Props {
@@ -116,6 +117,16 @@ export default function SettingsSheet({
             }}
           />
           {message && <p className="form-info small">{message}</p>}
+        </section>
+
+        <section className="sheet-section">
+          <h3>Versão do app</h3>
+          <p className="muted small">
+            {BUILD_ID} · se algo parecer desatualizado, force a atualização:
+          </p>
+          <button type="button" className="btn btn-ghost" onClick={hardRefresh}>
+            Atualizar o app agora
+          </button>
         </section>
 
         <button type="button" className="btn btn-primary" onClick={onClose}>

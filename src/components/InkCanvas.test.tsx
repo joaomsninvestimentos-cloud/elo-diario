@@ -56,6 +56,34 @@ describe('InkCanvas — escrita com dedo e caneta capacitiva', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  it('com a trava desligada, dedo desenha mesmo depois da caneta', () => {
+    const onChange = vi.fn();
+    render(<InkCanvas ink={[]} onChange={onChange} color="#000" size={3} tool="pen" penOnly={false} />);
+    const canvas = document.querySelector('canvas') as HTMLCanvasElement;
+    canvas.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 400, height: 600, right: 400, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    canvas.setPointerCapture = () => undefined;
+
+    const fire = (name: string, type: string) => {
+      const event = new Event(name, { bubbles: true }) as PointerEvent;
+      Object.defineProperties(event, {
+        pointerId: { value: 1 },
+        pointerType: { value: type },
+        pressure: { value: 0.5 },
+        clientX: { value: 50 },
+        clientY: { value: 50 },
+      });
+      canvas.dispatchEvent(event);
+    };
+
+    fire('pointerdown', 'pen');
+    fire('pointerup', 'pen');
+    fire('pointerdown', 'touch');
+    fire('pointermove', 'touch');
+    fire('pointerup', 'touch');
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
   it('trava o dedo só depois que a caneta ativa foi usada', () => {
     const onChange = vi.fn();
     render(<InkCanvas ink={[]} onChange={onChange} color="#000" size={3} tool="pen" penOnly />);
