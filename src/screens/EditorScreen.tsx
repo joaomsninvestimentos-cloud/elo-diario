@@ -204,6 +204,11 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
               penOnly={penOnly}
             />
             <div className="page-lines" aria-hidden />
+            {!draft.ink.length && (
+              <p className="canvas-hint">
+                Escreva com a caneta ou com o dedo — o traço sai mais grosso onde você aperta
+              </p>
+            )}
           </div>
 
           <div className="pen-bar">
@@ -256,9 +261,9 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
                 type="button"
                 className={penOnly ? 'tool-button active' : 'tool-button'}
                 onClick={() => setPenOnly((value) => !value)}
-                title="Ignorar o toque do dedo e aceitar só a caneta"
+                title="Ignora o toque do dedo enquanto você usa a caneta (evita marcas da mão)"
               >
-                Só caneta
+                Travar dedo com caneta
               </button>
               <button
                 type="button"

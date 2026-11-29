@@ -426,7 +426,9 @@ textarea:focus {
 .editor {
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - 40px);
+  height: calc(100dvh - 40px);
+  min-height: 460px;
+  overflow: hidden;
 }
 
 .editor-header {
@@ -497,9 +499,9 @@ textarea:focus {
   background: var(--paper-elevated);
   border: 1px solid var(--line);
   overflow: hidden;
-  min-height: 320px;
-  aspect-ratio: 3 / 4;
-  max-height: 62dvh;
+  /* altura vem do flex do editor; o canvas ocupa todo o espaço disponível */
+  min-height: 240px;
+  touch-action: none;
 }
 
 .page-lines {
@@ -622,11 +624,13 @@ textarea:focus {
   flex-direction: column;
   gap: 12px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .body-input {
   flex: 1;
-  min-height: 46dvh;
+  min-height: 200px;
   resize: none;
   background: var(--paper-elevated);
   font-family: 'Lora', serif;
@@ -903,4 +907,16 @@ textarea:focus {
 
 .banner-warn .btn-ghost {
   border-color: var(--accent);
+}
+
+.canvas-hint {
+  position: absolute;
+  inset: auto 16px 16px;
+  margin: 0;
+  text-align: center;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--ink-faint);
+  pointer-events: none;
+  z-index: 2;
 }
