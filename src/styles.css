@@ -1058,3 +1058,53 @@ textarea:focus {
     padding: 2px 8px;
   }
 }
+
+/* Barra de formatação do texto */
+.format-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 2px 8px;
+  flex-wrap: wrap;
+}
+
+.format-button {
+  min-width: 38px;
+  height: 38px;
+  border: 1px solid #d3dae3;
+  background: #fff;
+  border-radius: 10px;
+  font-size: 1rem;
+  line-height: 1;
+  color: #1f2933;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.format-button:active {
+  background: #e8eef6;
+}
+
+.format-bold {
+  font-weight: 700;
+}
+
+.format-italic {
+  font-style: italic;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+.format-highlight {
+  background: #fff3bf;
+  border-color: #f2d16b;
+}
+
+.format-bullet {
+  font-size: 1.15rem;
+}
+
+.format-hint {
+  margin-left: auto;
+  font-size: 0.72rem;
+  color: #9aa5b1;
+}

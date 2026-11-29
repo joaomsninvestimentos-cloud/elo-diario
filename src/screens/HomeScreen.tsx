@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import Clock from '../components/Clock';
+import { stripMarkup } from '../lib/markup';
 import NoteCard from '../components/NoteCard';
 import type { Note, SyncMeta } from '../lib/types';
 
@@ -29,7 +30,7 @@ export default function HomeScreen({
   const [query, setQuery] = useState('');
 
   const searchable = (note: Note) =>
-    `${note.title} ${note.body}`.toLowerCase().includes(query.trim().toLowerCase());
+    stripMarkup(`${note.title} ${note.body}`).toLowerCase().includes(query.trim().toLowerCase());
 
   const { today, older } = useMemo(() => {
     const visible = notes.filter(searchable).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
