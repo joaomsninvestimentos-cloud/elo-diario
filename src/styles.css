@@ -1034,6 +1034,16 @@ textarea:focus {
   user-select: none;
 }
 
+.clock-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-date {
+  margin-left: 6px;
+  font-size: 0.78em;
+  color: #7b8794;
+}
+
 .clock-editor {
   margin-left: auto;
   margin-right: 4px;
