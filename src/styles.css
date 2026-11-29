@@ -1014,3 +1014,37 @@ textarea:focus {
     max-width: 260px;
   }
 }
+
+/* Relógio discreto no cabeçalho */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.clock {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: #52606d;
+  background: #f1f4f8;
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.clock-editor {
+  margin-left: auto;
+  margin-right: 4px;
+  font-size: 0.8rem;
+  background: transparent;
+  padding: 2px 6px;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .clock {
+    font-size: 0.75rem;
+    padding: 2px 8px;
+  }
+}

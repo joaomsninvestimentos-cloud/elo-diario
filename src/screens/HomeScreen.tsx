@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import Clock from '../components/Clock';
 import NoteCard from '../components/NoteCard';
 import type { Note, SyncMeta } from '../lib/types';
 
@@ -55,9 +56,12 @@ export default function HomeScreen({
           </p>
           <h1>Elo Diário</h1>
         </div>
-        <button type="button" className="icon-button" onClick={onSettings} aria-label="Ajustes">
-          ⚙
-        </button>
+        <div className="header-actions">
+          <Clock />
+          <button type="button" className="icon-button" onClick={onSettings} aria-label="Ajustes">
+            ⚙
+          </button>
+        </div>
       </header>
 
       <div className="search-row">
