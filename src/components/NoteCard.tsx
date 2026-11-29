@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { Note } from '../lib/types';
 import { noteLabel, notePreview } from '../lib/types';
 import { inkToDataUrl } from '../lib/ink';
+import { stripMarkup } from '../lib/markup';
 
 interface Props {
   note: Note;
@@ -20,7 +21,7 @@ const formatDate = (iso: string) => {
 
 export default function NoteCard({ note, onClick }: Props) {
   const thumbnail = useMemo(() => inkToDataUrl(note.ink, 240, 320), [note.ink]);
-  const preview = notePreview(note);
+  const preview = stripMarkup(notePreview(note));
 
   return (
     <button type="button" className="note-card" onClick={onClick}>

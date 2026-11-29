@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Clock from '../components/Clock';
+import { BUTTONS, applyFormat, type FormatAction } from '../lib/formatting';
 import InkCanvas from '../components/InkCanvas';
 import type { Note, Stroke } from '../lib/types';
 import { noteLabel } from '../lib/types';
@@ -22,6 +23,7 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
   const [penOnly, setPenOnly] = useState(false);
   const [color, setColor] = useState(PEN_COLORS[0]);
   const [size, setSize] = useState(PEN_SIZES[1]);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
   const [tool, setTool] = useState<'pen' | 'eraser'>('pen');
   const [smoothing, setSmoothing] = useState<Smoothing>(() => {
     const saved = localStorage.getItem('elo:smoothing');
@@ -137,6 +139,17 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
   };
 
   const header = useMemo(() => noteLabel({ ...draft, title }), [draft, title]);
+
+  /** aplica negrito/itálico/marcador no texto selecionado */
+  const format = (action: FormatAction) => {
+    const element = bodyRef.current;
+    if (!element) return;
+    const { text } = applyFormat(element, action);
+    const now = new Date().toISOString();
+    touch();
+    setDraft((prev) => ({ ...prev, body: text, bodyAt: now, updatedAt: now, dirty: true }));
+    element.focus();
+  };
 
   return (
     <div className="editor">
@@ -304,7 +317,24 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
         </div>
       ) : (
         <div className="text-wrap">
+          <div className="format-bar" role="toolbar" aria-label="Formatação do texto">
+            {BUTTONS.map((button) => (
+              <button
+                key={button.action}
+                type="button"
+                className={`format-button format-${button.action}`}
+                title={button.title}
+                aria-label={button.title}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => format(button.action)}
+              >
+                {button.label}
+              </button>
+            ))}
+            <span className="format-hint">selecione o texto e toque</span>
+          </div>
           <textarea
+            ref={bodyRef}
             className="body-input"
             value={draft.body}
             placeholder="Escreva aqui o texto do diário…"
