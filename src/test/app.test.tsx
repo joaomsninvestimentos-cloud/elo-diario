@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { AuthProvider } from '../lib/auth';
+import { dayTitle } from '../lib/types';
 
 const renderApp = () =>
   render(
@@ -115,5 +116,25 @@ describe('ordem das abas do editor', () => {
     await user.click(await screen.findByText('Prefiro escrever à mão nesta página'));
     expect(screen.getByText('Travar dedo com caneta')).toBeTruthy();
     expect(screen.queryByPlaceholderText('Escreva aqui o texto do diário…')).toBeNull();
+  });
+});
+
+describe('página do dia', () => {
+  it('abre o app já com a página de hoje criada, sem abrir o editor', async () => {
+    renderApp();
+    const title = dayTitle();
+    const card = await screen.findByText(title);
+    expect(card).toBeTruthy();
+    // continua na tela inicial (o editor não abre sozinho)
+    expect(screen.queryByPlaceholderText('Escreva aqui o texto do diário…')).toBeNull();
+  });
+
+  it('não cria uma segunda página do dia', async () => {
+    const { unmount } = renderApp();
+    await screen.findByText(dayTitle());
+    unmount();
+    renderApp();
+    await screen.findByText(dayTitle());
+    expect(screen.getAllByText(dayTitle())).toHaveLength(1);
   });
 });

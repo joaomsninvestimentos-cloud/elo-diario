@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from './lib/auth';
 import { getAllNotes, putNote, loadSyncMeta, saveSyncMeta } from './lib/db';
-import { emptyNote, type Note, type SyncMeta } from './lib/types';
+import { dayTitle, emptyNote, type Note, type SyncMeta } from './lib/types';
 import { syncNow } from './lib/sync';
 import LoginScreen from './screens/LoginScreen';
 import HomeScreen from './screens/HomeScreen';
@@ -42,6 +42,7 @@ export default function App() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
 
   // carrega a configuração de bloqueio antes de mostrar qualquer conteúdo
   useEffect(() => {
@@ -124,14 +125,30 @@ export default function App() {
     [],
   );
 
-  const createNote = useCallback(async () => {
-    const note = emptyNote();
+  const createNote = useCallback(async (title = '', open = true) => {
+    const note = emptyNote(title);
     revision.current += 1;
     await putNote(note);
     setNotes((prev) => [note, ...prev]);
+    if (!open) return;
     setView({ name: 'editor', id: note.id });
     window.history.pushState({ note }, '');
   }, []);
+
+  /**
+   * Ao abrir o app: se ainda não existe a página de hoje, ela é criada
+   * com a data no título. Se já existe, nada acontece.
+   */
+  const dailyRef = useRef(false);
+  useEffect(() => {
+    if (dailyRef.current || loading) return;
+    dailyRef.current = true;
+    const today = dayTitle();
+    // se você apagou a página de hoje de propósito, ela não volta sozinha
+    if (localStorage.getItem('elo:daily-skipped') === today) return;
+    if (notes.some((note) => !note.deleted && note.title.trim() === today)) return;
+    createNote(today, false);
+  }, [loading, notes, createNote]);
 
   const openNote = (id: string) => {
     setView({ name: 'editor', id });
@@ -142,6 +159,8 @@ export default function App() {
     const note = notes.find((item) => item.id === id);
     if (!note) return;
     const now = new Date().toISOString();
+    // apagar a página do dia não a recria ao reabrir o app
+    if (note.title.trim() === dayTitle()) localStorage.setItem('elo:daily-skipped', dayTitle());
     const trashed: Note = { ...note, deleted: true, dirty: true, updatedAt: now };
     revision.current += 1;
     await putNote(trashed);
@@ -210,7 +229,7 @@ export default function App() {
           cloud={cloud}
           lastResult={lastResult}
           onOpen={openNote}
-          onCreate={createNote}
+          onCreate={() => createNote()}
           onSync={runSync}
           onSettings={() => setSettingsOpen(true)}
         />
