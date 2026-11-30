@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import Clock from '../components/Clock';
 import { stripMarkup } from '../lib/markup';
+import CareSheet from '../components/CareSheet';
 import NoteCard from '../components/NoteCard';
 import type { Note, SyncMeta } from '../lib/types';
 
@@ -28,6 +29,7 @@ export default function HomeScreen({
   onSettings,
 }: Props) {
   const [query, setQuery] = useState('');
+  const [careOpen, setCareOpen] = useState(false);
 
   const searchable = (note: Note) =>
     stripMarkup(`${note.title} ${note.body}`).toLowerCase().includes(query.trim().toLowerCase());
@@ -59,6 +61,15 @@ export default function HomeScreen({
         </div>
         <div className="header-actions">
           <Clock />
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => setCareOpen(true)}
+            aria-label="Como você está"
+            title="Como você está"
+          >
+            💚
+          </button>
           <button type="button" className="icon-button" onClick={onSettings} aria-label="Ajustes">
             ⚙
           </button>
@@ -128,6 +139,16 @@ export default function HomeScreen({
             Toque em “Nova página” e use a caneta ou o dedo para começar a escrever.
           </p>
         </div>
+      )}
+      {careOpen && (
+        <CareSheet
+          notes={notes}
+          onOpenNote={(id) => {
+            setCareOpen(false);
+            onOpen(id);
+          }}
+          onClose={() => setCareOpen(false)}
+        />
       )}
     </div>
   );
