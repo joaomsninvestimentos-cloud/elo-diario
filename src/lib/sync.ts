@@ -17,17 +17,23 @@ interface RemoteNote {
   deleted: boolean;
 }
 
+/** Postgres recusa string vazia em coluna timestamp: normaliza para null. */
+const stamp = (value: string | null | undefined): string | null => {
+  if (!value) return null;
+  return Number.isNaN(new Date(value).getTime()) ? null : value;
+};
+
 const toRemote = (note: Note, userId: string) => ({
   id: note.id,
   user_id: userId,
   title: note.title,
   body: note.body,
   ink: note.ink,
-  created_at: note.createdAt,
-  updated_at: note.updatedAt,
-  title_at: note.titleAt,
-  body_at: note.bodyAt,
-  ink_at: note.inkAt,
+  created_at: stamp(note.createdAt) ?? new Date().toISOString(),
+  updated_at: stamp(note.updatedAt) ?? new Date().toISOString(),
+  title_at: stamp(note.titleAt) ?? stamp(note.updatedAt) ?? new Date().toISOString(),
+  body_at: stamp(note.bodyAt) ?? stamp(note.updatedAt) ?? new Date().toISOString(),
+  ink_at: stamp(note.inkAt),
   deleted: note.deleted,
 });
 
@@ -36,14 +42,14 @@ const fromRemote = (row: RemoteNote): Note => ({
   title: row.title ?? '',
   body: row.body ?? '',
   ink: Array.isArray(row.ink) ? row.ink : [],
-  createdAt: row.created_at,
-  updatedAt: row.updated_at,
-  titleAt: row.title_at ?? row.updated_at,
-  bodyAt: row.body_at ?? row.updated_at,
-  inkAt: row.ink_at ?? null,
+  createdAt: stamp(row.created_at) ?? new Date().toISOString(),
+  updatedAt: stamp(row.updated_at) ?? new Date().toISOString(),
+  titleAt: stamp(row.title_at) ?? stamp(row.updated_at) ?? new Date().toISOString(),
+  bodyAt: stamp(row.body_at) ?? stamp(row.updated_at) ?? new Date().toISOString(),
+  inkAt: stamp(row.ink_at),
   deleted: Boolean(row.deleted),
   dirty: false,
-  serverUpdatedAt: row.updated_at,
+  serverUpdatedAt: stamp(row.updated_at),
 });
 
 /** maior carimbo entre dois campos (usado para o updated_at do registro) */
@@ -159,3 +165,6 @@ export const syncNow = async (userId: string): Promise<SyncResult> => {
     return { pushed: 0, pulled: 0, skipped: false, error: message };
   }
 };
+
+/** exportado apenas para teste: garante que nada vazio vai para o banco */
+export const toRemoteForTest = toRemote;
