@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from './lib/auth';
-import { getAllNotes, putNote, loadSyncMeta, saveSyncMeta } from './lib/db';
-import { dayTitle, emptyNote, type Note, type SyncMeta } from './lib/types';
+import { getAllNotes, putNote, putNotes, loadSyncMeta, saveSyncMeta } from './lib/db';
+import { dailyNote, dayKey, dedupeDailyPages, isTodayPage, looksAutoTitled } from './lib/daily';
+import { emptyNote, type Note, type SyncMeta } from './lib/types';
 import { syncNow } from './lib/sync';
 import LoginScreen from './screens/LoginScreen';
 import HomeScreen from './screens/HomeScreen';
@@ -15,6 +16,7 @@ type View = { name: 'home' } | { name: 'editor'; id: string };
 export default function App() {
   const { session, loading, cloud, signOut } = useAuth();
   const [notes, setNotes] = useState<Note[]>([]);
+  const userId = session?.user.id;
   const [meta, setMeta] = useState<SyncMeta | null>(null);
   const [view, setView] = useState<View>({ name: 'home' });
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -42,6 +44,20 @@ export default function App() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  /**
+   * Repara páginas do dia duplicadas criadas antes desta correção:
+   * junta o texto numa só e manda as outras para a lixeira (sincroniza).
+   */
+  const repairRef = useRef(false);
+  useEffect(() => {
+    if (repairRef.current || !userId || !notes.length) return;
+    repairRef.current = true;
+    const { notes: fixed, changed } = dedupeDailyPages(notes, userId);
+    if (!changed.length) return;
+    revision.current += 1;
+    putNotes(changed).then(() => setNotes(fixed));
+  }, [notes, userId]);
 
 
   // carrega a configuração de bloqueio antes de mostrar qualquer conteúdo
@@ -125,6 +141,14 @@ export default function App() {
     [],
   );
 
+  /** cria a página do dia com id determinístico (sem duplicar entre aparelhos) */
+  const createDaily = useCallback(async () => {
+    const note = dailyNote(userId ?? 'local');
+    revision.current += 1;
+    await putNote(note);
+    setNotes((prev) => [note, ...prev.filter((item) => item.id !== note.id)]);
+  }, [userId]);
+
   const createNote = useCallback(async (title = '', open = true) => {
     const note = emptyNote(title);
     revision.current += 1;
@@ -143,11 +167,13 @@ export default function App() {
   useEffect(() => {
     if (dailyRef.current || loading) return;
     dailyRef.current = true;
-    const today = dayTitle();
+    const key = dayKey();
     // se você apagou a página de hoje de propósito, ela não volta sozinha
-    if (localStorage.getItem('elo:daily-skipped') === today) return;
-    if (notes.some((note) => !note.deleted && note.title.trim() === today)) return;
-    createNote(today, false);
+    if (localStorage.getItem('elo:daily-skipped') === key) return;
+    if (userId && notes.some((note) => !note.deleted && isTodayPage(note, userId))) return;
+    // migração: se já existe uma página do dia criada antes da correção, não cria outra
+    if (notes.some((note) => !note.deleted && looksAutoTitled(note))) return;
+    createDaily();
   }, [loading, notes, createNote]);
 
   const openNote = (id: string) => {
@@ -160,7 +186,7 @@ export default function App() {
     if (!note) return;
     const now = new Date().toISOString();
     // apagar a página do dia não a recria ao reabrir o app
-    if (note.title.trim() === dayTitle()) localStorage.setItem('elo:daily-skipped', dayTitle());
+    if (looksAutoTitled(note)) localStorage.setItem('elo:daily-skipped', dayKey());
     const trashed: Note = { ...note, deleted: true, dirty: true, updatedAt: now };
     revision.current += 1;
     await putNote(trashed);

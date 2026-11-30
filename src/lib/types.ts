@@ -41,16 +41,6 @@ export interface SyncMeta {
   lastError: string | null;
 }
 
-/** Título automático da página do dia: "Sexta-feira, 28 de novembro" */
-export const dayTitle = (date = new Date()): string => {
-  const text = date.toLocaleDateString('pt-BR', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  });
-  return text.charAt(0).toUpperCase() + text.slice(1);
-};
-
 export const emptyNote = (title = ''): Note => {
   const now = new Date().toISOString();
   return {
