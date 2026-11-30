@@ -15,6 +15,7 @@ const note = (id: string, body: string, updatedAt = '2026-11-28T12:00:00.000Z', 
     inkAt: updatedAt,
     deleted: false,
     dirty: false,
+    serverUpdatedAt: updatedAt,
   }) as Note;
 
 describe('analyzeJournal (leitura local de todas as páginas)', () => {
