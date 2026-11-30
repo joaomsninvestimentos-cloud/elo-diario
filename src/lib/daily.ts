@@ -148,6 +148,8 @@ export const dedupeDailyPages = (
   notes: Note[],
   userId: string,
   now = new Date().toISOString(),
+  /** página do dia que veio da nuvem e deve ser mantida */
+  preferredId?: string,
 ): { notes: Note[]; changed: Note[] } => {
   const groups = new Map<string, Note[]>();
 
@@ -166,16 +168,21 @@ export const dedupeDailyPages = (
   for (const [canonicalId, group] of groups) {
     if (group.length < 2) continue;
     const sorted = [...group].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    const keep = sorted[0];
+    // fica com a página canônica (ou a que já existe na nuvem), para não
+    // apagar no servidor o que os outros aparelhos estão usando
+    const keep =
+      sorted.find((note) => note.id === canonicalId) ??
+      (preferredId ? sorted.find((note) => note.id === preferredId) : undefined) ??
+      sorted[0];
+    // junta o texto das OUTRAS cópias (nunca duplica o da que fica)
     const extraBodies = sorted
-      .slice(1)
+      .filter((note) => note.id !== keep.id)
       .map((note) => note.body.trim())
       .filter(Boolean);
 
     const body = [keep.body.trim(), ...extraBodies].filter(Boolean).join('\n\n');
     const keeper: Note = {
       ...keep,
-      id: canonicalId,
       body,
       bodyAt: extraBodies.length ? now : keep.bodyAt,
       updatedAt: now,
@@ -185,8 +192,8 @@ export const dedupeDailyPages = (
     removed.add(keep.id);
     changed.push(keeper);
 
-    for (const duplicate of sorted.slice(1)) {
-      if (duplicate.id === canonicalId) continue;
+    for (const duplicate of sorted) {
+      if (duplicate.id === keep.id) continue;
       removed.add(duplicate.id);
       changed.push({ ...duplicate, deleted: true, dirty: true, updatedAt: now });
     }

@@ -51,12 +51,19 @@ export default function App() {
    */
   const repairRef = useRef(false);
   useEffect(() => {
-    if (repairRef.current || !userId || !notes.length) return;
-    repairRef.current = true;
-    const { notes: fixed, changed } = dedupeDailyPages(notes, userId);
-    if (!changed.length) return;
+    if (!userId || !notes.length) return;
+    const preferredId = notes.find((note) => isTodayPage(note, userId))?.id;
+    const { notes: fixed, changed } = dedupeDailyPages(notes, userId, undefined, preferredId);
+    if (!changed.length) {
+      repairRef.current = true;
+      return;
+    }
+    // roda quantas vezes for preciso (inclusive depois da sincronização trazer cópias)
     revision.current += 1;
-    putNotes(changed).then(() => setNotes(fixed));
+    putNotes(changed).then(() => {
+      repairRef.current = true;
+      setNotes(fixed);
+    });
   }, [notes, userId]);
 
 

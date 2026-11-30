@@ -132,3 +132,29 @@ describe('planPush', () => {
     expect(pushed[0].deleted).toBe(true);
   });
 });
+
+describe('carimbos de tempo vazios (erro vindo do Postgres)', () => {
+  it('toRemote nunca envia string vazia em coluna timestamp', async () => {
+    const { toRemoteForTest } = await import('./sync');
+    const row = toRemoteForTest({
+      id: 'x',
+      title: 't',
+      body: 'b',
+      ink: [],
+      createdAt: '',
+      updatedAt: '',
+      titleAt: '',
+      bodyAt: '',
+      inkAt: '',
+      deleted: false,
+      dirty: true,
+      serverUpdatedAt: null,
+    } as never, 'user-1');
+    expect(row.created_at).not.toBe('');
+    expect(row.updated_at).not.toBe('');
+    expect(row.title_at).not.toBe('');
+    expect(row.body_at).not.toBe('');
+    expect(row.ink_at).toBeNull();
+    expect(new Date(row.created_at).getTime()).not.toBeNaN();
+  });
+});
