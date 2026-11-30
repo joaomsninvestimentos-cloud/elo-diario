@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { AuthProvider } from '../lib/auth';
-import { dayTitle } from '../lib/types';
+import { dailyNoteId, dayTitle } from '../lib/daily';
 
 const renderApp = () =>
   render(
@@ -136,5 +136,30 @@ describe('página do dia', () => {
     renderApp();
     await screen.findByText(dayTitle());
     expect(screen.getAllByText(dayTitle())).toHaveLength(1);
+  });
+});
+
+describe('página do dia — sem duplicar', () => {
+  it('ao abrir e fechar o app várias vezes, só existe uma página do dia', async () => {
+    const first = renderApp();
+    await screen.findByText(dayTitle());
+    first.unmount();
+
+    const second = renderApp();
+    await screen.findByText(dayTitle());
+    second.unmount();
+
+    renderApp();
+    await screen.findByText(dayTitle());
+
+    const cards = screen.getAllByText(dayTitle());
+    expect(cards).toHaveLength(1);
+  });
+
+  it('a página do dia usa id determinístico (mesma id em qualquer aparelho)', async () => {
+    renderApp();
+    const card = await screen.findByText(dayTitle());
+    const id = card.closest('button')?.getAttribute('data-note-id');
+    expect(id).toBe(dailyNoteId('local'));
   });
 });

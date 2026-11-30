@@ -24,7 +24,7 @@ export default function NoteCard({ note, onClick }: Props) {
   const preview = stripMarkup(notePreview(note));
 
   return (
-    <button type="button" className="note-card" onClick={onClick}>
+    <button type="button" className="note-card" data-note-id={note.id} onClick={onClick}>
       <div className="note-card-head">
         <span className="note-date">{formatDate(note.updatedAt)}</span>
         {note.dirty && <span className="dot-dirty" title="Ainda não sincronizado" />}
