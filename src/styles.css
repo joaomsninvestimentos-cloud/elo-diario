@@ -1290,3 +1290,39 @@ textarea:focus {
   text-align: right;
   word-break: break-word;
 }
+
+/* Editor visual: o texto formatado aparece de verdade */
+.body-editor {
+  min-height: 200px;
+  line-height: 1.55;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  outline: none;
+}
+
+.body-editor:empty::before,
+.body-editor:has(> div:only-child:empty)::before {
+  content: attr(data-placeholder);
+  color: #9aa5b1;
+  pointer-events: none;
+}
+
+.body-editor strong {
+  font-weight: 700;
+  color: #101820;
+}
+
+.body-editor em {
+  font-style: italic;
+}
+
+.body-editor mark {
+  background: #ffe58a;
+  color: #1f2933;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.body-editor div {
+  min-height: 1.2em;
+}

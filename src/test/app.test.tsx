@@ -31,9 +31,9 @@ describe('App sem nuvem configurada (modo local)', () => {
     expect((title as HTMLInputElement).value).toBe('Primeiro dia');
 
     // digitar vem primeiro: a página já abre na aba de texto
-    const body = screen.getByPlaceholderText('Escreva aqui o texto do diário…');
+    const body = screen.getByLabelText('Texto da página');
     await user.type(body, 'Hoje comecei o diário.');
-    expect((body as HTMLTextAreaElement).value).toBe('Hoje comecei o diário.');
+    expect(body.textContent).toContain('Hoje comecei o diário.');
 
     // volta para a lista e a página aparece salva
     await user.click(screen.getByLabelText('Voltar'));
@@ -97,8 +97,8 @@ describe('ordem das abas do editor', () => {
 
     await user.click(await screen.findByText('Nova página'));
 
-    const textarea = await screen.findByPlaceholderText('Escreva aqui o texto do diário…');
-    expect(textarea).toBeTruthy();
+    const editor = await screen.findByLabelText('Texto da página');
+    expect(editor.getAttribute('data-placeholder')).toBe('Escreva aqui o texto do diário…');
 
     const tabs = screen.getAllByRole('button').filter((button) =>
       ['Texto', 'Escrever à mão'].includes(button.textContent ?? ''),
@@ -115,7 +115,7 @@ describe('ordem das abas do editor', () => {
 
     await user.click(await screen.findByText('Prefiro escrever à mão nesta página'));
     expect(screen.getByText('Travar dedo com caneta')).toBeTruthy();
-    expect(screen.queryByPlaceholderText('Escreva aqui o texto do diário…')).toBeNull();
+    expect(screen.queryByLabelText('Texto da página')).toBeNull();
   });
 });
 
@@ -126,7 +126,7 @@ describe('página do dia', () => {
     const card = await screen.findByText(title);
     expect(card).toBeTruthy();
     // continua na tela inicial (o editor não abre sozinho)
-    expect(screen.queryByPlaceholderText('Escreva aqui o texto do diário…')).toBeNull();
+    expect(screen.queryByLabelText('Texto da página')).toBeNull();
   });
 
   it('não cria uma segunda página do dia', async () => {

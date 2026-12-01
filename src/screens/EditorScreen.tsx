@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Clock from '../components/Clock';
-import { BUTTONS, applyFormat, type FormatAction } from '../lib/formatting';
+import { BUTTONS, type FormatAction } from '../lib/formatting';
+import { htmlToMarkup, markupToHtml, toggleList, wrapSelection } from '../lib/htmlMarkup';
 import InkCanvas from '../components/InkCanvas';
 import type { Note, Stroke } from '../lib/types';
 import { noteLabel } from '../lib/types';
@@ -25,7 +26,8 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
   const [penOnly, setPenOnly] = useState(false);
   const [color, setColor] = useState(PEN_COLORS[0]);
   const [size, setSize] = useState(PEN_SIZES[1]);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const lastHtml = useRef('');
   const [tool, setTool] = useState<'pen' | 'eraser'>('pen');
   const [smoothing, setSmoothing] = useState<Smoothing>(() => {
     const saved = localStorage.getItem('elo:smoothing');
@@ -169,15 +171,47 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
 
   const header = useMemo(() => noteLabel({ ...draft, title }), [draft, title]);
 
-  /** aplica negrito/itálico/marcador no texto selecionado */
+  /** aplica negrito/itálico/marcador na seleção — o texto muda na hora */
   const format = (action: FormatAction) => {
-    const element = bodyRef.current;
-    if (!element) return;
-    const { text } = applyFormat(element, action);
+    const editor = bodyRef.current;
+    if (!editor) return;
+    const changed = action === 'bullet' ? toggleList() : wrapSelection(action);
+    if (!changed) {
+      editor.focus();
+      return;
+    }
     const now = new Date().toISOString();
+    const html = editor.innerHTML;
+    lastHtml.current = html;
+    const body = htmlToMarkup(html);
     touch();
-    setDraft((prev) => ({ ...prev, body: text, bodyAt: now, updatedAt: now, dirty: true }));
-    element.focus();
+    setDraft((prev) => ({ ...prev, body, bodyAt: now, updatedAt: now, dirty: true }));
+    editor.focus();
+  };
+
+  // preenche o editor visual quando a página muda (ou o OCR traz texto)
+  useEffect(() => {
+    const editor = bodyRef.current;
+    if (!editor) return;
+    if (document.activeElement === editor) return;
+    const html = markupToHtml(draft.body);
+    if (editor.innerHTML !== html) {
+      editor.innerHTML = html;
+      lastHtml.current = html;
+    }
+  }, [draft.body, note.id]);
+
+  /** o editor visual avisa o que foi digitado; guarda como marcação */
+  const onBodyInput = () => {
+    const editor = bodyRef.current;
+    if (!editor) return;
+    const html = editor.innerHTML;
+    if (html === lastHtml.current) return;
+    lastHtml.current = html;
+    const now = new Date().toISOString();
+    const body = htmlToMarkup(html);
+    touch();
+    setDraft((prev) => ({ ...prev, body, bodyAt: now, updatedAt: now, dirty: true }));
   };
 
   return (
@@ -373,21 +407,20 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
             ))}
             <span className="format-hint">selecione o texto e toque</span>
           </div>
-          <textarea
+          <div
             ref={bodyRef}
-            className="body-input"
-            value={draft.body}
-            placeholder="Escreva aqui o texto do diário…"
-            onChange={(event) => {
-              const now = new Date().toISOString();
-              touch();
-              setDraft((prev) => ({
-                ...prev,
-                body: event.target.value,
-                bodyAt: now,
-                updatedAt: now,
-                dirty: true,
-              }));
+            className="body-input body-editor"
+            contentEditable
+            role="textbox"
+            aria-multiline="true"
+            aria-label="Texto da página"
+            data-placeholder="Escreva aqui o texto do diário…"
+            onInput={onBodyInput}
+            onPaste={(event) => {
+              // cola como texto puro: nada de HTML vindo de fora
+              event.preventDefault();
+              const text = event.clipboardData.getData('text/plain');
+              document.execCommand('insertText', false, text);
             }}
           />
           {draft.ink.length > 0 ? (

@@ -39,7 +39,7 @@ describe('botão Salvar (além do salvamento automático)', () => {
       />,
     );
 
-    const body = screen.getByPlaceholderText('Escreva aqui o texto do diário…');
+    const body = screen.getByLabelText('Texto da página');
     await user.type(body, ' mais uma frase');
     await user.click(screen.getByRole('button', { name: 'Salvar agora' }));
 
@@ -62,7 +62,7 @@ describe('botão Salvar (além do salvamento automático)', () => {
       />,
     );
 
-    await user.type(screen.getByPlaceholderText('Escreva aqui o texto do diário…'), 'x');
+    await user.type(screen.getByLabelText('Texto da página'), 'x');
     await user.click(screen.getByRole('button', { name: 'Salvar agora' }));
 
     expect(await screen.findByText(/Salvo no aparelho/)).toBeTruthy();
@@ -73,7 +73,7 @@ describe('botão Salvar (além do salvamento automático)', () => {
     const onSave = vi.fn();
     render(<EditorScreen note={note()} onSave={onSave} onBack={() => {}} onDelete={() => {}} />);
 
-    await user.type(screen.getByPlaceholderText('Escreva aqui o texto do diário…'), 'y');
+    await user.type(screen.getByLabelText('Texto da página'), 'y');
     await user.click(screen.getByRole('button', { name: 'Salvar agora' }));
     expect(onSave).toHaveBeenCalled();
   });
