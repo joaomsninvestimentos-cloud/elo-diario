@@ -111,7 +111,8 @@ export default function App() {
     await refresh();
     setSyncing(false);
     if (result.error) setLastResult(`erro: ${result.error}`);
-    else setLastResult(`${result.pushed} enviada(s), ${result.pulled} recebida(s)`);
+    else if (result.incoming) setLastResult(`${result.incoming} novidade(s) de outro aparelho`);
+    else setLastResult('Tudo sincronizado');
   }, [session, cloud, refresh]);
 
   // sincroniza ao abrir, ao voltar o foco e a cada 60s enquanto o app estiver visível
@@ -159,7 +160,8 @@ export default function App() {
       const result = await syncNow(session.user.id);
       await refresh();
       if (result.error) setLastResult(`erro: ${result.error}`);
-      else setLastResult(`${result.pushed} enviada(s), ${result.pulled} recebida(s)`);
+      else if (result.incoming) setLastResult(`${result.incoming} novidade(s) de outro aparelho`);
+      else setLastResult('Tudo sincronizado · nada novo');
       if (result.error) throw new Error(result.error);
     },
     [saveNote, session, cloud, refresh],
