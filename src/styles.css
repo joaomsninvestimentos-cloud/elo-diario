@@ -1244,3 +1244,49 @@ textarea:focus {
     min-height: 30px;
   }
 }
+
+/* Diagnóstico */
+.diagnose-summary {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #1f2933;
+  margin: 0 0 10px;
+}
+
+.diagnose-list {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 14px;
+  border: 1px solid #e1e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.diagnose-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+  background: #fff;
+  border-bottom: 1px solid #f1f4f8;
+}
+
+.diagnose-row:last-child {
+  border-bottom: 0;
+}
+
+.diagnose-row.bad {
+  background: #fff6ed;
+}
+
+.diagnose-label {
+  color: #7b8794;
+  white-space: nowrap;
+}
+
+.diagnose-value {
+  color: #1f2933;
+  text-align: right;
+  word-break: break-word;
+}
