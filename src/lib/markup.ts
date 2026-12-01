@@ -8,11 +8,12 @@
  * Marcações:
  *   **negrito**   _itálico_   ==marcado==   - item de lista
  */
-export type Mark = 'bold' | 'italic' | 'highlight';
+export type Mark = 'bold' | 'italic' | 'underline' | 'highlight';
 
 export const WRAP: Record<Mark, string> = {
   bold: '**',
   italic: '_',
+  underline: '__',
   highlight: '==',
 };
 
@@ -90,6 +91,8 @@ export const renderMarkup = (raw: string): string => {
   const html = lines.map((line) => {
     let out = line;
     out = out.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    // sublinhado antes do itálico (__texto__ não é itálico)
+    out = out.replace(/__(.+?)__/g, '<u>$1</u>');
     out = out.replace(/==(.+?)==/g, '<mark>$1</mark>');
     out = out.replace(/(^|[^_\w])_(.+?)_(?=[^_\w]|$)/g, '$1<em>$2</em>');
     if (out.startsWith('- ')) out = `<span class="bullet">•</span>${out.slice(2)}`;
@@ -102,6 +105,7 @@ export const renderMarkup = (raw: string): string => {
 export const stripMarkup = (raw: string): string =>
   raw
     .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/__(.+?)__/g, '$1')
     .replace(/==(.+?)==/g, '$1')
     .replace(/(^|[^_\w])_(.+?)_(?=[^_\w]|$)/g, '$1$2')
     .replace(/^- /gm, '');

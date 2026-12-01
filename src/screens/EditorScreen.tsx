@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Clock from '../components/Clock';
 import { BUTTONS, type FormatAction } from '../lib/formatting';
-import { htmlToMarkup, markupToHtml, toggleList, wrapSelection } from '../lib/htmlMarkup';
+import { htmlToMarkup, markupToHtml, wrapSelection } from '../lib/htmlMarkup';
 import InkCanvas from '../components/InkCanvas';
 import type { Note, Stroke } from '../lib/types';
 import { noteLabel } from '../lib/types';
@@ -175,7 +175,7 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
   const format = (action: FormatAction) => {
     const editor = bodyRef.current;
     if (!editor) return;
-    const changed = action === 'bullet' ? toggleList() : wrapSelection(action);
+    const changed = wrapSelection(action);
     if (!changed) {
       editor.focus();
       return;

@@ -1099,10 +1099,6 @@ textarea:focus {
   border-color: #f2d16b;
 }
 
-.format-bullet {
-  font-size: 1.15rem;
-}
-
 .format-hint {
   margin-left: auto;
   font-size: 0.72rem;
@@ -1314,6 +1310,16 @@ textarea:focus {
 
 .body-editor em {
   font-style: italic;
+}
+
+.body-editor u {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.format-underline {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .body-editor mark {

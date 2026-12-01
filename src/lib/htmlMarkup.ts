@@ -17,6 +17,7 @@ export const markupToHtml = (raw: string): string => {
     .map((line) => {
       let out = escapeHtml(line);
       out = out.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      out = out.replace(/__(.+?)__/g, '<u>$1</u>');
       out = out.replace(/==(.+?)==/g, '<mark>$1</mark>');
       out = out.replace(/(^|[^_\w])_(.+?)_(?=[^_\w]|$)/g, '$1<em>$2</em>');
       if (out.startsWith('- ')) {
@@ -32,12 +33,19 @@ export const htmlToMarkup = (html: string): string => {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const out: string[] = [];
 
-  const walk = (node: Node, bold: boolean, italic: boolean, mark: boolean) => {
+  const walk = (
+    node: Node,
+    bold: boolean,
+    italic: boolean,
+    mark: boolean,
+    underline = false,
+  ) => {
     if (node.nodeType === Node.TEXT_NODE) {
       let text = node.textContent ?? '';
       if (!text) return;
       if (bold) text = `**${text}**`;
       if (italic) text = `_${text}_`;
+      if (underline) text = `__${text}__`;
       if (mark) text = `==${text}==`;
       out.push(text);
       return;
@@ -59,6 +67,7 @@ export const htmlToMarkup = (html: string): string => {
     const isBold = bold || tag === 'b' || tag === 'strong';
     const isItalic = italic || tag === 'i' || tag === 'em';
     const isMark = mark || tag === 'mark';
+    const isUnderline = underline || tag === 'u';
     const isBullet = element.classList.contains('bullet');
 
     if (isBullet) {
@@ -66,7 +75,7 @@ export const htmlToMarkup = (html: string): string => {
       return;
     }
 
-    element.childNodes.forEach((child) => walk(child, isBold, isItalic, isMark));
+    element.childNodes.forEach((child) => walk(child, isBold, isItalic, isMark, isUnderline));
   };
 
   doc.body.childNodes.forEach((child) => walk(child, false, false, false));
@@ -79,13 +88,20 @@ export const htmlToMarkup = (html: string): string => {
 };
 
 /** aplica negrito/itálico/marcador na seleção do editor visual */
-export const wrapSelection = (mark: 'bold' | 'italic' | 'highlight'): boolean => {
+export const wrapSelection = (mark: 'bold' | 'italic' | 'underline' | 'highlight'): boolean => {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0) return false;
   const range = selection.getRangeAt(0);
   if (range.collapsed) return false;
 
-  const tag = mark === 'bold' ? 'strong' : mark === 'italic' ? 'em' : 'mark';
+  const tag =
+    mark === 'bold'
+      ? 'strong'
+      : mark === 'italic'
+        ? 'em'
+        : mark === 'underline'
+          ? 'u'
+          : 'mark';
   const element = document.createElement(tag);
 
   try {
@@ -99,31 +115,6 @@ export const wrapSelection = (mark: 'bold' | 'italic' | 'highlight'): boolean =>
   } catch {
     return false;
   }
-};
-
-/** liga/desliga o marcador de lista na linha do cursor */
-export const toggleList = (): boolean => {
-  const selection = window.getSelection();
-  if (!selection || selection.rangeCount === 0) return false;
-  const range = selection.getRangeAt(0);
-  const element =
-    range.startContainer.nodeType === Node.ELEMENT_NODE
-      ? (range.startContainer as HTMLElement)
-      : range.startContainer.parentElement;
-  const block = (element?.closest('div,p') ?? element?.parentElement) as HTMLElement | null;
-  if (!block) return false;
-
-  if (block.dataset.bullet === '1') {
-    delete block.dataset.bullet;
-    block.style.paddingLeft = '';
-    block.textContent = block.textContent?.replace(/^•\s*/, '') ?? '';
-  } else {
-    block.dataset.bullet = '1';
-    block.style.paddingLeft = '1.2em';
-    block.style.textIndent = '-1.2em';
-    block.textContent = `• ${block.textContent ?? ''}`;
-  }
-  return true;
 };
 
 export { escapeHtml };

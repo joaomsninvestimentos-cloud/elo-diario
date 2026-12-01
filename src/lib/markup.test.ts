@@ -77,3 +77,17 @@ describe('stripMarkup (busca)', () => {
     expect(stripMarkup('**forte** e ==marca== _it_')).toBe('forte e marca it');
   });
 });
+
+describe('sublinhado', () => {
+  it('usa __ para envolver', () => {
+    expect(toggleMark('abc', 0, 3, 'underline').text).toBe('__abc__');
+  });
+
+  it('renderMarkup não transforma __ em itálico', () => {
+    expect(renderMarkup('__forte__')).toBe('<u>forte</u>');
+  });
+
+  it('stripMarkup remove o sublinhado', () => {
+    expect(stripMarkup('__abc__')).toBe('abc');
+  });
+});
