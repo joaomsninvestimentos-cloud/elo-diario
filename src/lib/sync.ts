@@ -123,6 +123,8 @@ export interface SyncResult {
   pulled: number;
   skipped: boolean;
   error?: string;
+  /** alterações que chegaram de outro aparelho */
+  incoming?: number;
 }
 
 export const syncNow = async (userId: string): Promise<SyncResult> => {
@@ -142,9 +144,13 @@ export const syncNow = async (userId: string): Promise<SyncResult> => {
     const localMap = new Map(locals.map((note) => [note.id, note]));
     const remoteIds = new Set(remoteRows.map((row) => row.id));
 
-    const merged: Note[] = remoteRows.map((row) =>
-      mergeNotes(localMap.get(row.id), fromRemote(row)),
-    );
+    let incoming = 0;
+    const merged: Note[] = remoteRows.map((row) => {
+      const local = localMap.get(row.id);
+      const result = mergeNotes(local, fromRemote(row));
+      if (!local || local.updatedAt !== result.updatedAt) incoming += 1;
+      return result;
+    });
     if (merged.length) await putNotes(merged);
 
     const toPush = planPush(locals, merged, remoteIds);
@@ -158,7 +164,7 @@ export const syncNow = async (userId: string): Promise<SyncResult> => {
 
     const now = new Date().toISOString();
     await saveSyncMeta({ ...meta, lastPulledAt: now, lastSyncedAt: now, lastError: null });
-    return { pushed: toPush.length, pulled: merged.length, skipped: false };
+    return { pushed: toPush.length, pulled: merged.length, skipped: false, incoming };
   } catch (error) {
     const message = friendlySyncError(error);
     await saveSyncMeta({ ...meta, lastError: message });
