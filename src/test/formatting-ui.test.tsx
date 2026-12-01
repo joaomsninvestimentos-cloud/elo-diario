@@ -63,3 +63,32 @@ describe('formatação no editor visual', () => {
     expect(onSave.mock.calls[0][0].body).toBe('**forte**');
   });
 });
+
+describe('botão Sublinhado', () => {
+  it('aplica sublinhado na seleção e guarda como __', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(
+      <EditorScreen note={note('importante')} onSave={onSave} onBack={() => {}} onDelete={() => {}} />,
+    );
+    const editor = screen.getByLabelText('Texto da página');
+
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+
+    await user.click(screen.getByRole('button', { name: 'Sublinhado' }));
+    expect(editor.innerHTML).toContain('<u>');
+
+    await user.click(screen.getByRole('button', { name: 'Salvar agora' }));
+    expect(onSave.mock.calls[0][0].body).toBe('__importante__');
+  });
+
+  it('a barra tem B, I e U (sem lista)', () => {
+    render(<EditorScreen note={note('')} onSave={() => {}} onBack={() => {}} onDelete={() => {}} />);
+    const titles = ['Negrito', 'Itálico', 'Sublinhado'];
+    titles.forEach((title) => expect(screen.getByRole('button', { name: title })).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Lista com marcadores' })).toBeNull();
+  });
+});

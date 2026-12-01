@@ -41,3 +41,20 @@ describe('editor visual — texto formatado de verdade', () => {
     expect(htmlToMarkup('')).toBe('');
   });
 });
+
+describe('sublinhado', () => {
+  it('mostra sublinhado como <u> (não como itálico)', () => {
+    const html = markupToHtml('isso é __sublinhado__');
+    expect(html).toContain('<u>sublinhado</u>');
+    expect(html).not.toContain('<em>');
+  });
+
+  it('converte de volta para __', () => {
+    expect(htmlToMarkup(markupToHtml('__texto__'))).toBe('__texto__');
+  });
+
+  it('convive com negrito e itálico', () => {
+    const raw = '**forte** e _leve_ e __linha__';
+    expect(htmlToMarkup(markupToHtml(raw))).toBe(raw);
+  });
+});
