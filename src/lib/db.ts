@@ -103,3 +103,9 @@ export const importAll = async (payload: unknown): Promise<number> => {
   await putNotes(prepared);
   return prepared.length;
 };
+
+/** Apaga tudo do aparelho — usado só nos testes. */
+export const clearAll = async (): Promise<void> => {
+  const database = await db();
+  await Promise.all(['notes', 'meta'].map((store) => database.clear(store)));
+};

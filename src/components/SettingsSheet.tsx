@@ -4,6 +4,7 @@ import { exportAll, importAll } from '../lib/db';
 import type { SyncMeta } from '../lib/types';
 import LockSettingsSection from './LockSettings';
 import CloudSetup from './CloudSetup';
+import DiagnoseSheet from './DiagnoseSheet';
 import { BUILD_ID, hardRefresh } from '../lib/version';
 import type { LockSettings } from '../lib/lock';
 
@@ -31,6 +32,7 @@ export default function SettingsSheet({
   const { session, signOut, cloud } = useAuth();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [diagnoseOpen, setDiagnoseOpen] = useState(false);
 
   if (!open) return null;
 
@@ -129,9 +131,27 @@ export default function SettingsSheet({
           </button>
         </section>
 
+        <section className="sheet-section">
+          <h3 className="sheet-label">Diagnóstico</h3>
+          <p className="sheet-sub">
+            Se uma página não aparece em outro aparelho, veja aqui o que ainda falta enviar.
+          </p>
+          <button type="button" className="btn btn-ghost" onClick={() => setDiagnoseOpen(true)}>
+            Ver diagnóstico deste aparelho
+          </button>
+        </section>
+
         <button type="button" className="btn btn-primary" onClick={onClose}>
           Fechar
         </button>
+
+        {diagnoseOpen && (
+          <DiagnoseSheet
+            userId={session?.user.id ?? null}
+            onClose={() => setDiagnoseOpen(false)}
+            onSync={onSync}
+          />
+        )}
       </div>
     </div>
   );
