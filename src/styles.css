@@ -1221,3 +1221,26 @@ textarea:focus {
   line-height: 1.4;
   margin: 0 0 12px;
 }
+
+/* Botão Salvar no editor */
+.btn-save {
+  padding: 6px 14px;
+  font-size: 0.82rem;
+  min-height: 36px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+.save-message {
+  margin: 0 0 6px;
+  font-size: 0.78rem;
+  color: #2f6b3f;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .btn-save {
+    padding: 4px 10px;
+    font-size: 0.75rem;
+    min-height: 30px;
+  }
+}

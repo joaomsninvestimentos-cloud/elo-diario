@@ -148,6 +148,23 @@ export default function App() {
     [],
   );
 
+  /**
+   * Salva no aparelho e já empurra para a nuvem, sem esperar o ciclo de 60s.
+   * É o que o botão "Salvar" do editor chama.
+   */
+  const saveNoteNow = useCallback(
+    async (note: Note) => {
+      await saveNote(note);
+      if (!session?.user.id || !cloud) return;
+      const result = await syncNow(session.user.id);
+      await refresh();
+      if (result.error) setLastResult(`erro: ${result.error}`);
+      else setLastResult(`${result.pushed} enviada(s), ${result.pulled} recebida(s)`);
+      if (result.error) throw new Error(result.error);
+    },
+    [saveNote, session, cloud, refresh],
+  );
+
   /** cria a página do dia com id determinístico (sem duplicar entre aparelhos) */
   const createDaily = useCallback(async () => {
     const note = dailyNote(userId ?? 'local');
@@ -247,6 +264,7 @@ export default function App() {
           key={activeNote.id}
           note={activeNote}
           onSave={saveNote}
+          onSaveNow={saveNoteNow}
           onBack={() => {
             setView({ name: 'home' });
             window.history.back();

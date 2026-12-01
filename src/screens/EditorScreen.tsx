@@ -12,11 +12,13 @@ interface Props {
   onSave: (note: Note) => void;
   onBack: () => void;
   onDelete: (id: string) => void;
+  /** grava e envia para a nuvem agora */
+  onSaveNow?: (note: Note) => Promise<void>;
 }
 
 type Tab = 'text' | 'ink';
 
-export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) {
+export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow }: Props) {
   const [draft, setDraft] = useState<Note>(note);
   const [tab, setTab] = useState<Tab>('text');
   // a caneta capacitiva chega como "touch"; travar o dedo por padrão deixava a tela sem resposta
@@ -45,6 +47,8 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
   const savedAtRef = useRef(Date.now());
   const savedTimerRef = useRef<number | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
+  const [savingNow, setSavingNow] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   draftRef.current = draft;
   titleRef.current = title;
@@ -65,6 +69,31 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
   const touch = useCallback(() => {
     pendingRef.current = true;
   }, []);
+
+  /**
+   * "Salvar agora": grava no aparelho e já envia para a nuvem,
+   * sem esperar o ciclo automático (útil quando quer ver no outro aparelho).
+   */
+  const saveNow = useCallback(async () => {
+    const current = { ...draftRef.current, title: titleRef.current, dirty: true };
+    pendingRef.current = false;
+    onSaveRef.current(current);
+    setSavedFlash(true);
+    if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = window.setTimeout(() => setSavedFlash(false), 1400);
+    if (!onSaveNow) return;
+    setSavingNow(true);
+    setSaveMessage(null);
+    try {
+      await onSaveNow(current);
+      setSaveMessage('Enviado para a nuvem ✓');
+    } catch {
+      setSaveMessage('Salvo no aparelho (a nuvem falhou, tento de novo)');
+    } finally {
+      setSavingNow(false);
+      window.setTimeout(() => setSaveMessage(null), 4000);
+    }
+  }, [onSaveNow]);
 
   // salva ao sair da tela (voltar, trocar de aba do Android, fechar)
   useEffect(
@@ -187,6 +216,15 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
                 })}
           </span>
         </div>
+        <button
+          type="button"
+          className="btn btn-primary btn-save"
+          onClick={saveNow}
+          disabled={savingNow}
+          aria-label="Salvar agora"
+        >
+          {savingNow ? 'Salvando…' : 'Salvar'}
+        </button>
         <Clock className="clock clock-editor" />
         <button
           type="button"
@@ -199,6 +237,8 @@ export default function EditorScreen({ note, onSave, onBack, onDelete }: Props) 
           🗑
         </button>
       </header>
+
+      {saveMessage && <p className="save-message">{saveMessage}</p>}
 
       <div className="tabs">
         <button
