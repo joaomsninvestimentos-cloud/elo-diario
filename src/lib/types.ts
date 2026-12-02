@@ -72,3 +72,42 @@ export const notePreview = (note: Note): string => {
   if (!note.title.trim() && note.body.trim()) return '';
   return note.ink.length ? `${note.ink.length} traço${note.ink.length > 1 ? 's' : ''}` : '';
 };
+
+/**
+ * Onde o usuário parou de escrever em cada página.
+ * Guardado só no aparelho (abaixo do texto na nuvem), porque posição de
+ * cursor não é conteúdo — mas evita reabrir sempre no começo.
+ */
+export type ReadingPositions = Record<string, number>;
+
+const POSITIONS_KEY = 'elo:positions';
+
+export const loadPositions = (): ReadingPositions => {
+  try {
+    const raw = localStorage.getItem(POSITIONS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return typeof parsed === 'object' && parsed ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+export const savePosition = (noteId: string, offset: number): void => {
+  try {
+    const all = loadPositions();
+    all[noteId] = offset;
+    localStorage.setItem(POSITIONS_KEY, JSON.stringify(all));
+  } catch {
+    // sem espaço ou modo privado: seguir sem lembrar a posição
+  }
+};
+
+export const clearPosition = (noteId: string): void => {
+  const all = loadPositions();
+  delete all[noteId];
+  try {
+    localStorage.setItem(POSITIONS_KEY, JSON.stringify(all));
+  } catch {
+    // ignora
+  }
+};

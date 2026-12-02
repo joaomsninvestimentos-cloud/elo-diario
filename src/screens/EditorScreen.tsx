@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Clock from '../components/Clock';
 import { BUTTONS, type FormatAction } from '../lib/formatting';
-import { htmlToMarkup, markupToHtml, wrapSelection } from '../lib/htmlMarkup';
+import {
+  caretOffset,
+  htmlToMarkup,
+  markupToHtml,
+  scrollToOffset,
+  setCaretAtOffset,
+  wrapSelection,
+} from '../lib/htmlMarkup';
 import InkCanvas from '../components/InkCanvas';
 import type { Note, Stroke } from '../lib/types';
-import { noteLabel } from '../lib/types';
+import { noteLabel, savePosition, loadPositions, clearPosition } from '../lib/types';
 import { PEN_COLORS, PEN_SIZES, SMOOTHING_LABEL, inkToDataUrl, type Smoothing } from '../lib/ink';
 import { extractText } from '../lib/ocr';
 
@@ -187,6 +194,68 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
     touch();
     setDraft((prev) => ({ ...prev, body, bodyAt: now, updatedAt: now, dirty: true }));
     editor.focus();
+  };
+
+  const openedRef = useRef(false);
+  const [showResume, setShowResume] = useState(false);
+
+  /**
+   * Ao abrir uma página já escrita: rola até onde você parou.
+   * O começo continua acessível — é só subir.
+   */
+  useEffect(() => {
+    const editor = bodyRef.current;
+    if (!editor || openedRef.current) return;
+    if (!draft.body.trim()) return;
+    openedRef.current = true;
+
+    const offset = loadPositions()[note.id] ?? Math.max(0, draft.body.length - 1);
+    if (offset <= 0) return;
+
+    const frame = requestAnimationFrame(() => {
+      if (scrollToOffset(editor, offset)) setShowResume(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [draft.body, note.id]);
+
+  // guarda o lugar onde parou (ao digitar, sair da tela ou voltar)
+  useEffect(() => {
+    const editor = bodyRef.current;
+    if (!editor) return;
+    const remember = () => {
+      const offset = caretOffset(editor);
+      if (offset >= 0) savePosition(note.id, offset);
+    };
+    const onSelection = () => remember();
+    document.addEventListener('selectionchange', onSelection);
+    editor.addEventListener('scroll', remember, { passive: true });
+    return () => {
+      document.removeEventListener('selectionchange', onSelection);
+      editor.removeEventListener('scroll', remember);
+      remember();
+    };
+  }, [note.id]);
+
+  /** botão "Ir para onde parei" */
+  const goToLastPosition = () => {
+    const editor = bodyRef.current;
+    if (!editor) return;
+    const offset = loadPositions()[note.id] ?? Math.max(0, draft.body.length - 1);
+    editor.focus();
+    setCaretAtOffset(editor, offset);
+    scrollToOffset(editor, offset);
+    setShowResume(false);
+  };
+
+  /** botão "Começo do texto" */
+  const goToTop = () => {
+    const editor = bodyRef.current;
+    if (!editor) return;
+    editor.scrollTop = 0;
+    editor.focus();
+    setCaretAtOffset(editor, 0);
+    clearPosition(note.id);
+    setShowResume(false);
   };
 
   // preenche o editor visual quando a página muda (ou o OCR traz texto)
@@ -406,6 +475,14 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
               </button>
             ))}
             <span className="format-hint">selecione o texto e toque</span>
+          </div>
+          <div className="resume-banner">
+            <button type="button" className="resume-button" onClick={goToTop}>
+              ↑ Começo
+            </button>
+            <button type="button" className="resume-button primary" onClick={goToLastPosition}>
+              {showResume ? '↩ Onde parei' : '↩ Ir para onde parei'}
+            </button>
           </div>
           <div
             ref={bodyRef}

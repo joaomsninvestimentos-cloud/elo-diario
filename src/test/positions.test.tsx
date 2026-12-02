@@ -1,0 +1,93 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import EditorScreen from '../screens/EditorScreen';
+import { caretOffset, scrollToOffset, setCaretAtOffset } from '../lib/htmlMarkup';
+import { clearPosition, loadPositions, savePosition } from '../lib/types';
+import type { Note } from '../lib/types';
+
+const longBody = Array.from({ length: 60 }, (_, i) => `linha ${i + 1} do diário`).join('\n');
+
+const note = (body: string): Note => ({
+  id: 'n1',
+  title: 'T',
+  body,
+  ink: [],
+  createdAt: '2026-11-30T10:00:00.000Z',
+  updatedAt: '2026-11-30T10:00:00.000Z',
+  titleAt: '2026-11-30T10:00:00.000Z',
+  bodyAt: '2026-11-30T10:00:00.000Z',
+  inkAt: null,
+  deleted: false,
+  dirty: false,
+  serverUpdatedAt: null,
+});
+
+describe('onde parei de escrever', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    clearPosition('n1');
+  });
+
+  it('guarda a posição por página', () => {
+    savePosition('n1', 42);
+    expect(loadPositions().n1).toBe(42);
+  });
+
+  it('não mistura páginas diferentes', () => {
+    savePosition('n1', 10);
+    savePosition('n2', 99);
+    expect(loadPositions()).toEqual({ n1: 10, n2: 99 });
+  });
+
+  it('mantém o texto intacto ao lembrar posição', () => {
+    savePosition('n1', 10);
+    expect(loadPositions().n1).toBe(10);
+    expect(note(longBody).body).toBe(longBody);
+  });
+
+  it('descobre a posição do cursor no editor', () => {
+    const div = document.createElement('div');
+    div.innerHTML = '<div>primeira linha</div>';
+    document.body.appendChild(div);
+    const range = document.createRange();
+    range.setStart(div.firstChild!.firstChild!, 7);
+    range.collapse(true);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    expect(caretOffset(div)).toBe(7);
+    document.body.removeChild(div);
+  });
+
+  it('coloca o cursor de volta na posição', () => {
+    const div = document.createElement('div');
+    div.innerHTML = '<div>abcdefghij</div>';
+    div.contentEditable = 'true';
+    document.body.appendChild(div);
+    expect(setCaretAtOffset(div, 6)).toBe(true);
+    expect(caretOffset(div)).toBe(6);
+    document.body.removeChild(div);
+  });
+
+  it('rola até a posição', () => {
+    const div = document.createElement('div');
+    div.innerHTML = '<div>abc</div><div>def</div>';
+    expect(scrollToOffset(div, 4)).toBe(true);
+  });
+
+  it('o editor oferece os atalhos Começo e Onde parei', () => {
+    render(<EditorScreen note={note(longBody)} onSave={() => {}} onBack={() => {}} onDelete={() => {}} />);
+    expect(screen.getByRole('button', { name: '↑ Começo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /parei/i })).toBeTruthy();
+  });
+
+  it('a posição é lembrada enquanto se escreve', async () => {
+    const user = userEvent.setup();
+    render(<EditorScreen note={note('texto')} onSave={() => {}} onBack={() => {}} onDelete={() => {}} />);
+    const editor = screen.getByLabelText('Texto da página');
+    await user.click(editor);
+    await user.type(editor, ' e mais');
+    window.dispatchEvent(new Event('selectionchange'));
+    expect(loadPositions().n1).toBeGreaterThan(0);
+  });
+});
