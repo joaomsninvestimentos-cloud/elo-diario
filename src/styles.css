@@ -1332,3 +1332,35 @@ textarea:focus {
 .body-editor div {
   min-height: 1.2em;
 }
+
+/* Atalhos para navegar no texto longo */
+.resume-banner {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  padding: 0 2px 6px;
+}
+
+.resume-button {
+  border: 1px solid #d3dae3;
+  background: #fff;
+  color: #3e4c59;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.76rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.resume-button.primary {
+  background: #eef4ff;
+  border-color: #b9cdf5;
+  color: #1f4b8f;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .resume-button {
+    padding: 3px 10px;
+    font-size: 0.72rem;
+  }
+}

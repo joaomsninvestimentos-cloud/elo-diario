@@ -118,3 +118,87 @@ export const wrapSelection = (mark: 'bold' | 'italic' | 'underline' | 'highlight
 };
 
 export { escapeHtml };
+
+/** posição do cursor em "quantidade de caracteres" dentro do editor */
+export const caretOffset = (root: HTMLElement): number => {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return -1;
+  const range = selection.getRangeAt(0);
+  if (!root.contains(range.startContainer)) return -1;
+
+  const before = document.createRange();
+  before.selectNodeContents(root);
+  before.setEnd(range.startContainer, range.startOffset);
+  return before.toString().length;
+};
+
+/** coloca o cursor na posição indicada (usado ao reabrir a página) */
+export const setCaretAtOffset = (root: HTMLElement, offset: number): boolean => {
+  if (offset < 0) return false;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let remaining = offset;
+  let node = walker.nextNode();
+  while (node) {
+    const length = node.textContent?.length ?? 0;
+    if (remaining <= length) {
+      const range = document.createRange();
+      range.setStart(node, remaining);
+      range.collapse(true);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      return true;
+    }
+    remaining -= length;
+    node = walker.nextNode();
+  }
+  return false;
+};
+
+/**
+ * Rola a página até a posição indicada, deixando-a confortável:
+ * um terço abaixo do topo, em vez de colada na borda.
+ */
+export const scrollToOffset = (root: HTMLElement, offset: number): boolean => {
+  if (offset < 0) return false;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let remaining = offset;
+  let node = walker.nextNode();
+  let target: Range | null = null;
+
+  while (node) {
+    const length = node.textContent?.length ?? 0;
+    if (remaining <= length) {
+      const range = document.createRange();
+      range.setStart(node, Math.min(remaining, length));
+      range.collapse(true);
+      target = range;
+      break;
+    }
+    remaining -= length;
+    node = walker.nextNode();
+  }
+
+  if (!target) return false;
+
+  // posição aproximada pela linha do texto (funciona também sem layout real)
+  const container =
+    target.startContainer.nodeType === Node.TEXT_NODE
+      ? target.startContainer.parentElement
+      : (target.startContainer as HTMLElement);
+
+  if (container && typeof container.getBoundingClientRect === 'function') {
+    const rect = container.getBoundingClientRect();
+    const rootRect = root.getBoundingClientRect();
+    if (rect.height || rect.top) {
+      const desired = rect.top - rootRect.top - rootRect.height / 3;
+      root.scrollTop = Math.max(0, root.scrollTop + desired);
+      return true;
+    }
+  }
+
+  // reserva: proporção do texto (funciona sempre)
+  const total = root.textContent?.length || 1;
+  root.scrollTop = Math.max(0, (root.scrollHeight * offset) / total - root.clientHeight / 3);
+  return true;
+};
