@@ -1417,3 +1417,13 @@ textarea:focus {
   font-size: 0.72rem;
   color: #7b8794;
 }
+
+.jump-message {
+  margin: 0 0 8px;
+  font-size: 0.74rem;
+  color: #2f6b3f;
+  background: #eefaf1;
+  border: 1px solid #c6e8d1;
+  border-radius: 8px;
+  padding: 5px 10px;
+}
