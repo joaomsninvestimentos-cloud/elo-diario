@@ -91,3 +91,22 @@ describe('onde parei de escrever', () => {
     expect(loadPositions().n1).toBeGreaterThan(0);
   });
 });
+
+describe('rolagem confiável (o editor é quem rola)', () => {
+  it('rola pela proporção do texto quando a geometria não ajuda', () => {
+    const div = document.createElement('div');
+    div.innerHTML = '<div>a</div><div>b</div><div>c</div>';
+    // jsdom não tem layout: cai no cálculo por proporção
+    Object.defineProperty(div, 'scrollHeight', { value: 1000, configurable: true });
+    Object.defineProperty(div, 'clientHeight', { value: 300, configurable: true });
+    expect(scrollToOffset(div, 5)).toBe(true);
+    expect(div.scrollTop).toBeGreaterThan(0);
+  });
+
+  it('posição zero não rola', () => {
+    const div = document.createElement('div');
+    div.innerHTML = '<div>abc</div>';
+    expect(scrollToOffset(div, 0)).toBe(true);
+    expect(div.scrollTop).toBe(0);
+  });
+});

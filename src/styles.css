@@ -633,12 +633,14 @@ textarea:focus {
   gap: 12px;
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  /* quem rola é o próprio editor (assim "onde parei" sabe onde está) */
+  overflow: hidden;
 }
 
 .body-input {
   flex: 1;
-  min-height: 200px;
+  min-height: 0;
+  overflow-y: auto;
   resize: none;
   background: var(--paper-elevated);
   font-family: 'Lora', serif;
@@ -998,11 +1000,11 @@ textarea:focus {
   }
 
   .text-wrap {
-    overflow-y: auto;
+    overflow: hidden;
   }
 
   .body-input {
-    min-height: 120px;
+    min-height: 0;
   }
 }
 

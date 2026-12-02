@@ -179,6 +179,14 @@ export const scrollToOffset = (root: HTMLElement, offset: number): boolean => {
     node = walker.nextNode();
   }
 
+  // posição além do texto (ou texto sem nós): usa o fim
+  if (!target) {
+    const total = root.textContent?.length ?? 0;
+    if (!total) return false;
+    root.scrollTop = Math.max(0, (root.scrollHeight * Math.min(offset, total)) / total - root.clientHeight / 3);
+    return true;
+  }
+
   if (!target) return false;
 
   // posição aproximada pela linha do texto (funciona também sem layout real)
@@ -190,7 +198,8 @@ export const scrollToOffset = (root: HTMLElement, offset: number): boolean => {
   if (container && typeof container.getBoundingClientRect === 'function') {
     const rect = container.getBoundingClientRect();
     const rootRect = root.getBoundingClientRect();
-    if (rect.height || rect.top) {
+    // só usa a geometria se ela for confiável (layout real, não jsdom)
+    if (rect.height > 0 && rootRect.height > 0) {
       const desired = rect.top - rootRect.top - rootRect.height / 3;
       root.scrollTop = Math.max(0, root.scrollTop + desired);
       return true;
