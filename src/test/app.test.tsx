@@ -37,7 +37,7 @@ describe('App sem nuvem configurada (modo local)', () => {
 
     // volta para a lista e a página aparece salva
     await user.click(screen.getByLabelText('Voltar'));
-    expect(await screen.findByText('Primeiro dia')).toBeTruthy();
+    expect((await screen.findAllByText('Primeiro dia')).length).toBeGreaterThan(0);
   });
 
   it('mostra o aviso de modo local quando a nuvem não está configurada', async () => {
@@ -122,8 +122,7 @@ describe('ordem das abas do editor', () => {
 describe('página do dia', () => {
   it('abre o app já com a página de hoje criada, sem abrir o editor', async () => {
     renderApp();
-    const title = dayTitle();
-    const card = await screen.findByText(title);
+    const card = await screen.findByText(dayTitle(), { selector: '.note-title' });
     expect(card).toBeTruthy();
     // continua na tela inicial (o editor não abre sozinho)
     expect(screen.queryByLabelText('Texto da página')).toBeNull();
@@ -131,35 +130,51 @@ describe('página do dia', () => {
 
   it('não cria uma segunda página do dia', async () => {
     const { unmount } = renderApp();
-    await screen.findByText(dayTitle());
+    await screen.findByText(dayTitle(), { selector: '.note-title' });
     unmount();
     renderApp();
-    await screen.findByText(dayTitle());
-    expect(screen.getAllByText(dayTitle())).toHaveLength(1);
+    await screen.findByText(dayTitle(), { selector: '.note-title' });
+    expect(screen.getAllByText(dayTitle(), { selector: '.note-title' })).toHaveLength(1);
   });
 });
 
 describe('página do dia — sem duplicar', () => {
   it('ao abrir e fechar o app várias vezes, só existe uma página do dia', async () => {
     const first = renderApp();
-    await screen.findByText(dayTitle());
+    await screen.findByText(dayTitle(), { selector: '.note-title' });
     first.unmount();
 
     const second = renderApp();
-    await screen.findByText(dayTitle());
+    await screen.findByText(dayTitle(), { selector: '.note-title' });
     second.unmount();
 
     renderApp();
-    await screen.findByText(dayTitle());
+    await screen.findByText(dayTitle(), { selector: '.note-title' });
 
-    const cards = screen.getAllByText(dayTitle());
+    const cards = screen.getAllByText(dayTitle(), { selector: '.note-title' });
     expect(cards).toHaveLength(1);
   });
 
   it('a página do dia usa id determinístico (mesma id em qualquer aparelho)', async () => {
     renderApp();
-    const card = await screen.findByText(dayTitle());
+    const card = await screen.findByText(dayTitle(), { selector: '.note-title' });
     const id = card.closest('button')?.getAttribute('data-note-id');
     expect(id).toBe(dailyNoteId('local'));
+  });
+});
+
+describe('continuar de onde parei', () => {
+  it('mostra o cartão da última página editada', async () => {
+    renderApp();
+    await screen.findByText(dayTitle(), { selector: '.note-title' });
+    expect(screen.getByText('Continuar de onde parei')).toBeTruthy();
+  });
+
+  it('abre a página ao tocar no cartão', async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(dayTitle(), { selector: '.note-title' });
+    await user.click(screen.getByText('Continuar de onde parei'));
+    expect(await screen.findByLabelText('Texto da página')).toBeTruthy();
   });
 });

@@ -111,3 +111,47 @@ export const clearPosition = (noteId: string): void => {
     // ignora
   }
 };
+
+/** marcador "continuar daqui" — uma posição escolhida a dedo por página */
+export type Bookmarks = Record<string, { offset: number; preview: string; at: string }>;
+
+const BOOKMARKS_KEY = 'elo:bookmarks';
+
+export const loadBookmarks = (): Bookmarks => {
+  try {
+    const raw = localStorage.getItem(BOOKMARKS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return typeof parsed === 'object' && parsed ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+export const setBookmark = (noteId: string, offset: number, preview: string): void => {
+  try {
+    const all = loadBookmarks();
+    all[noteId] = { offset, preview: preview.slice(0, 90), at: new Date().toISOString() };
+    localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(all));
+  } catch {
+    // modo privado: segue sem marcador
+  }
+};
+
+export const clearBookmark = (noteId: string): void => {
+  const all = loadBookmarks();
+  delete all[noteId];
+  try {
+    localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(all));
+  } catch {
+    // ignora
+  }
+};
+
+/** trecho de texto em volta da posição, para identificar o marcador */
+export const previewAt = (text: string, offset: number): string => {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  if (!flat) return '';
+  const approx = Math.round((offset / Math.max(1, text.length)) * flat.length);
+  const start = Math.max(0, approx - 30);
+  return flat.slice(start, start + 90).trim();
+};
