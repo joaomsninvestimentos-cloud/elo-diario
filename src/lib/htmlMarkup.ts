@@ -155,6 +155,64 @@ export const setCaretAtOffset = (root: HTMLElement, offset: number): boolean => 
   return false;
 };
 
+/** acha o nó de texto e o deslocamento dentro dele para uma posição global */
+const findTextPoint = (root: HTMLElement, offset: number): { node: Text; index: number } | null => {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let remaining = Math.max(0, offset);
+  let node = walker.nextNode();
+  while (node) {
+    const length = node.textContent?.length ?? 0;
+    if (remaining <= length) return { node: node as Text, index: remaining };
+    remaining -= length;
+    node = walker.nextNode();
+  }
+  return null;
+};
+
+/**
+ * Rola até a posição usando o recurso do navegador (scrollIntoView),
+ * que funciona não importa qual elemento é o que rola.
+ * Deixa um marcador temporário para dar o destino ao navegador.
+ */
+export const scrollToOffsetReliable = (root: HTMLElement, offset: number): boolean => {
+  const point = findTextPoint(root, offset);
+  if (!point) return scrollToOffset(root, offset);
+
+  const marker = document.createElement('span');
+  marker.setAttribute('data-scroll-marker', '1');
+  marker.textContent = '\u200b';
+  try {
+    const range = document.createRange();
+    range.setStart(point.node, point.index);
+    range.collapse(true);
+    range.insertNode(marker);
+  } catch {
+    return scrollToOffset(root, offset);
+  }
+
+  let moved = false;
+  try {
+    marker.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+    moved = true;
+  } catch {
+    moved = false;
+  }
+
+  // destaca por um instante, para o olho achar o lugar
+  marker.style.background = '#ffe58a';
+  marker.style.borderRadius = '2px';
+  window.setTimeout(() => {
+    marker.style.background = 'transparent';
+    marker.remove();
+  }, 900);
+
+  if (!moved) return scrollToOffset(root, offset);
+
+  // reforça também pela conta antiga (alguns navegadores ignoram o smooth)
+  scrollToOffset(root, offset);
+  return true;
+};
+
 /**
  * Rola a página até a posição indicada, deixando-a confortável:
  * um terço abaixo do topo, em vez de colada na borda.

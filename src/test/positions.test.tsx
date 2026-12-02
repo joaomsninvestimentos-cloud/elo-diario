@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import EditorScreen from '../screens/EditorScreen';
-import { caretOffset, scrollToOffset, setCaretAtOffset } from '../lib/htmlMarkup';
+import {
+  caretOffset,
+  scrollToOffset,
+  scrollToOffsetReliable,
+  setCaretAtOffset,
+} from '../lib/htmlMarkup';
 import { clearPosition, loadPositions, savePosition } from '../lib/types';
 import type { Note } from '../lib/types';
 
@@ -108,5 +113,27 @@ describe('rolagem confiável (o editor é quem rola)', () => {
     div.innerHTML = '<div>abc</div>';
     expect(scrollToOffset(div, 0)).toBe(true);
     expect(div.scrollTop).toBe(0);
+  });
+});
+
+describe('rolagem confiável (scrollIntoView)', () => {
+  it('coloca um marcador no ponto e rola até ele', () => {
+    const div = document.createElement('div');
+    div.innerHTML = '<div>primeira linha longa</div><div>segunda linha longa</div>';
+    document.body.appendChild(div);
+
+    let called: unknown = null;
+    Element.prototype.scrollIntoView = function (this: Element, arg: unknown) {
+      called = arg;
+    };
+
+    expect(scrollToOffsetReliable(div, 25)).toBe(true);
+    expect(called).toBeTruthy();
+    document.body.removeChild(div);
+  });
+
+  it('avisa quando a posição não existe', () => {
+    const div = document.createElement('div');
+    expect(scrollToOffsetReliable(div, 999)).toBe(false);
   });
 });

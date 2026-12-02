@@ -5,7 +5,7 @@ import {
   caretOffset,
   htmlToMarkup,
   markupToHtml,
-  scrollToOffset,
+  scrollToOffsetReliable,
   setCaretAtOffset,
   wrapSelection,
 } from '../lib/htmlMarkup';
@@ -207,6 +207,7 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
 
   const openedRef = useRef(false);
   const [showResume, setShowResume] = useState(false);
+  const [jumpMessage, setJumpMessage] = useState<string | null>(null);
   const [bookmark, setBookmarkState] = useState<{ offset: number; preview: string; at: string } | null>(
     () => loadBookmarks()[note.id] ?? null,
   );
@@ -226,7 +227,7 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
     if (offset <= 0) return;
 
     const frame = requestAnimationFrame(() => {
-      if (scrollToOffset(editor, offset)) setShowResume(true);
+      if (scrollToOffsetReliable(editor, offset)) setShowResume(true);
     });
     return () => cancelAnimationFrame(frame);
   }, [draft.body, note.id]);
@@ -249,6 +250,11 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
     };
   }, [note.id]);
 
+  const flashJump = (message: string) => {
+    setJumpMessage(message);
+    window.setTimeout(() => setJumpMessage(null), 2600);
+  };
+
   /** botão "Ir para onde parei" */
   const goToLastPosition = () => {
     const editor = bodyRef.current;
@@ -256,8 +262,13 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
     const offset = loadPositions()[note.id] ?? Math.max(0, draft.body.length - 1);
     editor.focus();
     setCaretAtOffset(editor, offset);
-    scrollToOffset(editor, offset);
+    const ok = scrollToOffsetReliable(editor, offset);
     setShowResume(false);
+    flashJump(
+      ok
+        ? `Fui para o ponto salvo (${offset} de ${draft.body.length} caracteres)`
+        : 'Não achei a posição salva — use 🔖 Marcar para cravar o ponto',
+    );
   };
 
   /** crava o marcador "continuar daqui" na posição do cursor */
@@ -281,13 +292,15 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
     if (!editor || !bookmark) return;
     editor.focus();
     setCaretAtOffset(editor, bookmark.offset);
-    scrollToOffset(editor, bookmark.offset);
+    scrollToOffsetReliable(editor, bookmark.offset);
+    flashJump('Fui para o marcador 🔖');
   };
 
   /** botão "Começo do texto" */
   const goToTop = () => {
     const editor = bodyRef.current;
     if (!editor) return;
+    editor.scrollTo({ top: 0, behavior: 'smooth' });
     editor.scrollTop = 0;
     editor.focus();
     setCaretAtOffset(editor, 0);
@@ -541,6 +554,7 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
               </button>
             )}
           </div>
+          {jumpMessage && <p className="jump-message">{jumpMessage}</p>}
           {bookmark && (
             <p className="bookmark-preview">
               Marcado: “{bookmark.preview || 'início do texto'}”
