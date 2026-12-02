@@ -1364,3 +1364,54 @@ textarea:focus {
     font-size: 0.72rem;
   }
 }
+
+.resume-button.bookmark {
+  background: #fff8e6;
+  border-color: #f0d79a;
+  color: #7a5b12;
+}
+
+.bookmark-preview {
+  margin: 0 0 8px;
+  font-size: 0.74rem;
+  color: #9aa5b1;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Continuar de onde parei */
+.continue-card {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 1px solid #b9cdf5;
+  background: #eef4ff;
+  cursor: pointer;
+}
+
+.continue-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #4a6fa5;
+}
+
+.continue-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #1f2933;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.continue-when {
+  font-size: 0.72rem;
+  color: #7b8794;
+}

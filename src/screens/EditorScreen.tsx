@@ -11,7 +11,16 @@ import {
 } from '../lib/htmlMarkup';
 import InkCanvas from '../components/InkCanvas';
 import type { Note, Stroke } from '../lib/types';
-import { noteLabel, savePosition, loadPositions, clearPosition } from '../lib/types';
+import {
+  clearBookmark,
+  clearPosition,
+  loadBookmarks,
+  loadPositions,
+  noteLabel,
+  previewAt,
+  savePosition,
+  setBookmark,
+} from '../lib/types';
 import { PEN_COLORS, PEN_SIZES, SMOOTHING_LABEL, inkToDataUrl, type Smoothing } from '../lib/ink';
 import { extractText } from '../lib/ocr';
 
@@ -198,6 +207,9 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
 
   const openedRef = useRef(false);
   const [showResume, setShowResume] = useState(false);
+  const [bookmark, setBookmarkState] = useState<{ offset: number; preview: string; at: string } | null>(
+    () => loadBookmarks()[note.id] ?? null,
+  );
 
   /**
    * Ao abrir uma página já escrita: rola até onde você parou.
@@ -209,7 +221,8 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
     if (!draft.body.trim()) return;
     openedRef.current = true;
 
-    const offset = loadPositions()[note.id] ?? Math.max(0, draft.body.length - 1);
+    const saved = loadBookmarks()[note.id];
+    const offset = saved?.offset ?? loadPositions()[note.id] ?? Math.max(0, draft.body.length - 1);
     if (offset <= 0) return;
 
     const frame = requestAnimationFrame(() => {
@@ -245,6 +258,30 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
     setCaretAtOffset(editor, offset);
     scrollToOffset(editor, offset);
     setShowResume(false);
+  };
+
+  /** crava o marcador "continuar daqui" na posição do cursor */
+  const markHere = () => {
+    const editor = bodyRef.current;
+    if (!editor) return;
+    const offset = caretOffset(editor);
+    const position = offset >= 0 ? offset : Math.max(0, draft.body.length - 1);
+    setBookmark(note.id, position, previewAt(draft.body, position));
+    setBookmarkState(loadBookmarks()[note.id] ?? null);
+    savePosition(note.id, position);
+  };
+
+  const removeBookmark = () => {
+    clearBookmark(note.id);
+    setBookmarkState(null);
+  };
+
+  const jumpToBookmark = () => {
+    const editor = bodyRef.current;
+    if (!editor || !bookmark) return;
+    editor.focus();
+    setCaretAtOffset(editor, bookmark.offset);
+    scrollToOffset(editor, bookmark.offset);
   };
 
   /** botão "Começo do texto" */
@@ -483,7 +520,32 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
             <button type="button" className="resume-button primary" onClick={goToLastPosition}>
               {showResume ? '↩ Onde parei' : '↩ Ir para onde parei'}
             </button>
+            {bookmark ? (
+              <>
+                <button type="button" className="resume-button bookmark" onClick={jumpToBookmark}>
+                  🔖 Continuar daqui
+                </button>
+                <button
+                  type="button"
+                  className="resume-button"
+                  onClick={removeBookmark}
+                  aria-label="Remover marcador"
+                  title="Remover marcador"
+                >
+                  ×
+                </button>
+              </>
+            ) : (
+              <button type="button" className="resume-button" onClick={markHere}>
+                🔖 Marcar
+              </button>
+            )}
           </div>
+          {bookmark && (
+            <p className="bookmark-preview">
+              Marcado: “{bookmark.preview || 'início do texto'}”
+            </p>
+          )}
           <div
             ref={bodyRef}
             className="body-input body-editor"

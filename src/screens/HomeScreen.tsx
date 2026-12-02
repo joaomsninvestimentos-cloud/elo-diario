@@ -3,7 +3,7 @@ import Clock from '../components/Clock';
 import { stripMarkup } from '../lib/markup';
 import CareSheet from '../components/CareSheet';
 import NoteCard from '../components/NoteCard';
-import type { Note, SyncMeta } from '../lib/types';
+import { noteLabel, type Note, type SyncMeta } from '../lib/types';
 
 interface Props {
   notes: Note[];
@@ -30,6 +30,14 @@ export default function HomeScreen({
 }: Props) {
   const [query, setQuery] = useState('');
   const [careOpen, setCareOpen] = useState(false);
+  // a página editada por último, para continuar de onde parou
+  const lastEdited = useMemo(
+    () =>
+      [...notes]
+        .filter((note) => !note.deleted)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null,
+    [notes],
+  );
 
   const searchable = (note: Note) =>
     stripMarkup(`${note.title} ${note.body}`).toLowerCase().includes(query.trim().toLowerCase());
@@ -75,6 +83,21 @@ export default function HomeScreen({
           </button>
         </div>
       </header>
+
+      {lastEdited && !query && (
+        <button type="button" className="continue-card" onClick={() => onOpen(lastEdited.id)}>
+          <span className="continue-label">Continuar de onde parei</span>
+          <span className="continue-title">{noteLabel(lastEdited)}</span>
+          <span className="continue-when">
+            {new Date(lastEdited.updatedAt).toLocaleString('pt-BR', {
+              day: '2-digit',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+          </span>
+        </button>
+      )}
 
       <div className="search-row">
         <input
