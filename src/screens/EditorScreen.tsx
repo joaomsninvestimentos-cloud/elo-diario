@@ -5,6 +5,7 @@ import {
   caretOffset,
   htmlToMarkup,
   markupToHtml,
+  scrollToOffset,
   scrollToOffsetReliable,
   setCaretAtOffset,
   wrapSelection,
@@ -13,11 +14,10 @@ import InkCanvas from '../components/InkCanvas';
 import type { Note, Stroke } from '../lib/types';
 import {
   clearBookmark,
-  clearPosition,
   loadBookmarks,
-  loadPositions,
   noteLabel,
   previewAt,
+  resumeOffset,
   savePosition,
   setBookmark,
 } from '../lib/types';
@@ -222,12 +222,11 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
     if (!draft.body.trim()) return;
     openedRef.current = true;
 
-    const saved = loadBookmarks()[note.id];
-    const offset = saved?.offset ?? loadPositions()[note.id] ?? Math.max(0, draft.body.length - 1);
+    const offset = resumeOffset(note.id, draft.body.length);
     if (offset <= 0) return;
 
     const frame = requestAnimationFrame(() => {
-      if (scrollToOffsetReliable(editor, offset)) setShowResume(true);
+      if (scrollToOffset(editor, offset)) setShowResume(true);
     });
     return () => cancelAnimationFrame(frame);
   }, [draft.body, note.id]);
@@ -240,12 +239,11 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
       const offset = caretOffset(editor);
       if (offset >= 0) savePosition(note.id, offset);
     };
+    // apenas a posição do cursor conta; rolagem programática não
     const onSelection = () => remember();
     document.addEventListener('selectionchange', onSelection);
-    editor.addEventListener('scroll', remember, { passive: true });
     return () => {
       document.removeEventListener('selectionchange', onSelection);
-      editor.removeEventListener('scroll', remember);
       remember();
     };
   }, [note.id]);
@@ -259,7 +257,8 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
   const goToLastPosition = () => {
     const editor = bodyRef.current;
     if (!editor) return;
-    const offset = loadPositions()[note.id] ?? Math.max(0, draft.body.length - 1);
+    // lê a posição guardada ANTES de qualquer movimento da tela
+    const offset = resumeOffset(note.id, draft.body.length);
     editor.focus();
     setCaretAtOffset(editor, offset);
     const ok = scrollToOffsetReliable(editor, offset);
@@ -304,8 +303,8 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
     editor.scrollTop = 0;
     editor.focus();
     setCaretAtOffset(editor, 0);
-    clearPosition(note.id);
     setShowResume(false);
+    flashJump('No começo do texto — “↩ Ir para onde parei” volta');
   };
 
   // preenche o editor visual quando a página muda (ou o OCR traz texto)
@@ -324,11 +323,12 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
   const onBodyInput = () => {
     const editor = bodyRef.current;
     if (!editor) return;
-    const html = editor.innerHTML;
-    if (html === lastHtml.current) return;
-    lastHtml.current = html;
+    // tira o marcador de rolagem antes de comparar: ele não é conteúdo
+    const clean = editor.innerHTML.replace(/<span[^>]*data-scroll-marker[^>]*>[^<]*<\/span>/g, '');
+    if (clean === lastHtml.current.replace(/\u200b/g, '')) return;
+    lastHtml.current = editor.innerHTML;
     const now = new Date().toISOString();
-    const body = htmlToMarkup(html);
+    const body = htmlToMarkup(editor.innerHTML);
     touch();
     setDraft((prev) => ({ ...prev, body, bodyAt: now, updatedAt: now, dirty: true }));
   };

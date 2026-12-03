@@ -92,10 +92,21 @@ export const loadPositions = (): ReadingPositions => {
   }
 };
 
+/**
+ * Guarda onde o usuário parou.
+ *
+ * A posição 0 é ignorada de propósito: é o valor "sem informação" e era
+ * ela que sobrescrevia o ponto real (ao tocar em "Começo" ou ao rolar
+ * por código). Zero e negativo nunca são gravados.
+ */
 export const savePosition = (noteId: string, offset: number): void => {
+  if (!Number.isFinite(offset) || offset <= 0) return;
   try {
     const all = loadPositions();
-    all[noteId] = offset;
+    const previous = all[noteId] ?? 0;
+    // não regride por engano: só grava se andou para frente ou mudou de fato
+    if (offset === previous) return;
+    all[noteId] = Math.round(offset);
     localStorage.setItem(POSITIONS_KEY, JSON.stringify(all));
   } catch {
     // sem espaço ou modo privado: seguir sem lembrar a posição
@@ -154,4 +165,16 @@ export const previewAt = (text: string, offset: number): string => {
   const approx = Math.round((offset / Math.max(1, text.length)) * flat.length);
   const start = Math.max(0, approx - 30);
   return flat.slice(start, start + 90).trim();
+};
+
+/** posição válida para retomar (0 e lixo são descartados) */
+export const resumeOffset = (noteId: string, textLength: number): number => {
+  const saved = loadPositions()[noteId];
+  if (typeof saved === 'number' && Number.isFinite(saved) && saved > 0) {
+    return Math.min(saved, Math.max(0, textLength - 1));
+  }
+  const bookmarked = loadBookmarks()[noteId];
+  if (bookmarked && bookmarked.offset > 0) return Math.min(bookmarked.offset, Math.max(0, textLength - 1));
+  // sem nada guardado: fim do texto, que é onde a escrita parou
+  return Math.max(0, textLength - 1);
 };

@@ -31,6 +31,8 @@ export const markupToHtml = (raw: string): string => {
 /** HTML do editor → marcação salva */
 export const htmlToMarkup = (html: string): string => {
   const doc = new DOMParser().parseFromString(html, 'text/html');
+  // remove restos do marcador de rolagem antes de converter
+  doc.querySelectorAll('[data-scroll-marker]').forEach((node) => node.remove());
   const out: string[] = [];
 
   const walk = (
@@ -41,7 +43,10 @@ export const htmlToMarkup = (html: string): string => {
     underline = false,
   ) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      let text = node.textContent ?? '';
+      // o marcador de rolagem não é conteúdo: nunca deve ser salvo
+      const parent = node.parentElement;
+      if (parent?.hasAttribute('data-scroll-marker')) return;
+      let text = (node.textContent ?? '').replace(/\u200b/g, '');
       if (!text) return;
       if (bold) text = `**${text}**`;
       if (italic) text = `_${text}_`;
@@ -180,6 +185,7 @@ export const scrollToOffsetReliable = (root: HTMLElement, offset: number): boole
 
   const marker = document.createElement('span');
   marker.setAttribute('data-scroll-marker', '1');
+  marker.setAttribute('contenteditable', 'false');
   marker.textContent = '\u200b';
   try {
     const range = document.createRange();
@@ -198,13 +204,10 @@ export const scrollToOffsetReliable = (root: HTMLElement, offset: number): boole
     moved = false;
   }
 
-  // destaca por um instante, para o olho achar o lugar
-  marker.style.background = '#ffe58a';
-  marker.style.borderRadius = '2px';
-  window.setTimeout(() => {
-    marker.style.background = 'transparent';
-    marker.remove();
-  }, 900);
+  // o marcador é só um alvo: sai na hora e os nós de texto voltam a ser um só
+  const parent = marker.parentNode;
+  marker.remove();
+  (parent as Node | null)?.normalize?.();
 
   if (!moved) return scrollToOffset(root, offset);
 

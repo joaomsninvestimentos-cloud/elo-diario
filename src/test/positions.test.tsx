@@ -8,7 +8,7 @@ import {
   scrollToOffsetReliable,
   setCaretAtOffset,
 } from '../lib/htmlMarkup';
-import { clearPosition, loadPositions, savePosition } from '../lib/types';
+import { clearPosition, loadPositions, resumeOffset, savePosition } from '../lib/types';
 import type { Note } from '../lib/types';
 
 const longBody = Array.from({ length: 60 }, (_, i) => `linha ${i + 1} do diário`).join('\n');
@@ -135,5 +135,41 @@ describe('rolagem confiável (scrollIntoView)', () => {
   it('avisa quando a posição não existe', () => {
     const div = document.createElement('div');
     expect(scrollToOffsetReliable(div, 999)).toBe(false);
+  });
+});
+
+describe('a posição nunca é perdida para o topo', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    clearPosition('n1');
+  });
+
+  it('ignora tentativa de gravar 0', () => {
+    savePosition('n1', 320);
+    savePosition('n1', 0);
+    expect(loadPositions().n1).toBe(320);
+  });
+
+  it('ignora valores inválidos', () => {
+    savePosition('n1', 50);
+    savePosition('n1', Number.NaN);
+    savePosition('n1', -5);
+    expect(loadPositions().n1).toBe(50);
+  });
+
+  it('retoma a última posição salva', () => {
+    const text = 'a'.repeat(500);
+    savePosition('n1', 400);
+    expect(resumeOffset('n1', text.length)).toBe(400);
+  });
+
+  it('sem posição salva, retoma no fim do texto (não no começo)', () => {
+    const text = 'a'.repeat(500);
+    expect(resumeOffset('n1', text.length)).toBe(499);
+  });
+
+  it('posição maior que o texto é limitada ao fim', () => {
+    savePosition('n1', 9000);
+    expect(resumeOffset('n1', 500)).toBe(499);
   });
 });
