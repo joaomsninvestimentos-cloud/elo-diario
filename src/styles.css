@@ -713,6 +713,7 @@ textarea:focus {
 
 .boot-screen {
   min-height: 100dvh;
+  background: var(--paper, #0f1419);
   display: grid;
   place-items: center;
   gap: 10px;

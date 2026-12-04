@@ -35,10 +35,16 @@ export default function App() {
    */
   const refresh = useCallback(async () => {
     const stamp = ++revision.current;
-    const [stored, storedMeta] = await Promise.all([getAllNotes(), loadSyncMeta()]);
-    if (stamp !== revision.current) return;
-    setNotes(stored);
-    setMeta(storedMeta);
+    try {
+      const [stored, storedMeta] = await Promise.all([getAllNotes(), loadSyncMeta()]);
+      if (stamp !== revision.current) return;
+      setNotes(stored);
+      setMeta(storedMeta);
+    } catch (error) {
+      // banco local com problema não pode deixar o app na tela de carregando
+      console.error('[elo] falha ao ler o banco local', error);
+      if (stamp === revision.current) setNotes([]);
+    }
   }, []);
 
   useEffect(() => {
@@ -220,6 +226,14 @@ export default function App() {
     setView({ name: 'home' });
     window.history.back();
   };
+
+  // rede de segurança: nunca ficar preso na tela de carregando
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (!lockReady) setLockReady(true);
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [lockReady]);
 
   if (loading || !lockReady) {
     return (
