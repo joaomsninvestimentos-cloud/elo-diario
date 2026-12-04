@@ -28,19 +28,42 @@ const db = () => {
           database.createObjectStore('meta', { keyPath: 'key' });
         }
       },
+      blocked() {
+        // outra aba/instância está com uma versão antiga aberta: fecha a conexão
+        // antiga para a migração poder acontecer (senão o app fica preso no boot)
+        dbPromise?.then((database) => database.close()).catch(() => {});
+      },
     });
   }
   return dbPromise;
 };
 
+/**
+ * Abertura com rede de segurança: se o banco local estourar o tempo
+ * (migração travada por outra aba, aparelho lento), recria a conexão em vez
+ * de deixar o app para sempre na tela de carregando.
+ */
+export const openDbSafe = async (timeoutMs = 4000) => {
+  const attempt = db();
+  const timeout = new Promise<never>((_, reject) =>
+    window.setTimeout(() => reject(new Error('tempo esgotado ao abrir o banco local')), timeoutMs),
+  );
+  try {
+    return await Promise.race([attempt, timeout]);
+  } catch {
+    dbPromise = null;
+    return Promise.race([db(), timeout]);
+  }
+};
+
 export const getAllNotes = async (): Promise<Note[]> => {
-  const database = await db();
+  const database = await openDbSafe();
   const notes = await database.getAll('notes');
   return notes.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 };
 
 export const putNote = async (note: Note): Promise<void> => {
-  const database = await db();
+  const database = await openDbSafe();
   await database.put('notes', note);
 };
 
@@ -56,7 +79,7 @@ export const deleteNoteLocal = async (id: string): Promise<void> => {
 };
 
 export const getMeta = async <T>(key: string, fallback: T): Promise<T> => {
-  const database = await db();
+  const database = await openDbSafe();
   const row = await database.get('meta', key);
   return row ? (row.value as T) : fallback;
 };
@@ -118,18 +141,18 @@ export const clearAll = async (): Promise<void> => {
 /* ---------------- anexos (imagens) ---------------- */
 
 export const getAllAttachments = async (): Promise<Attachment[]> => {
-  const database = await db();
+  const database = await openDbSafe();
   return database.getAll('attachments');
 };
 
 export const getAttachmentsForNote = async (noteId: string): Promise<Attachment[]> => {
-  const database = await db();
+  const database = await openDbSafe();
   const rows = await database.getAllFromIndex('attachments', 'by-note', noteId);
   return rows.filter((row) => !row.deleted).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 };
 
 export const putAttachment = async (attachment: Attachment): Promise<void> => {
-  const database = await db();
+  const database = await openDbSafe();
   await database.put('attachments', attachment);
 };
 
