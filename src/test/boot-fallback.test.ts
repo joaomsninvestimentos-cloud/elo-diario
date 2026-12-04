@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+// @ts-expect-error — módulos do Node não têm tipos neste projeto (só este teste usa)
 import { readFileSync, existsSync } from 'node:fs';
 
 const html = existsSync('index.html') ? readFileSync('index.html', 'utf8') : '';
