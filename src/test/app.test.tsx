@@ -180,15 +180,18 @@ describe('continuar de onde parei', () => {
 });
 
 describe('diário vazio depois de limpar o aparelho', () => {
-  it('em modo local, explica como trazer o diário da nuvem', async () => {
+  it('orienta a baixar as páginas quando existem na nuvem', async () => {
     renderApp();
-    // o app cria a página do dia; o texto de orientação aparece antes dela existir
-    const hint = await screen.findByText(/Nenhuma página neste aparelho\./).catch(() => null);
-    if (!hint) {
-      // já existe a página do dia: nada a orientar
-      expect(screen.getAllByText(dayTitle(), { selector: '.note-title' }).length).toBe(1);
+    // no instante vazio, o app orienta a baixar; logo depois cria a página do dia
+    const hint = screen.queryByText('Nenhuma página neste aparelho.');
+    if (hint) {
+      expect(
+        screen.queryByRole('button', { name: /Baixar minhas páginas/i }) ??
+          screen.getByText(/conecte a nuvem/i),
+      ).toBeTruthy();
       return;
     }
-    expect(screen.getByText(/conecte a nuvem/i)).toBeTruthy();
+    // já existe a página do dia: o estado vazio não se aplica
+    expect(await screen.findByText(dayTitle(), { selector: '.note-title' })).toBeTruthy();
   });
 });
