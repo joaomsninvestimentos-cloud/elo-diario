@@ -15,7 +15,57 @@
     <title>Elo Diário</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!--
+        Tela de abertura escrita no HTML: aparece mesmo se o JavaScript
+        não carregar (cache quebrado). Some sozinha quando o app renderiza,
+        e vira uma tela de socorro depois de 12 segundos.
+      -->
+      <div id="boot-fallback" class="boot-fallback">
+        <div class="boot-fallback-mark">é</div>
+        <p class="boot-fallback-text">Carregando o diário…</p>
+        <p class="boot-fallback-help" hidden>
+          Se demorar muito, o app instalado está com uma versão antiga em cache.
+          Toque em <strong>Recarregar</strong>.
+        </p>
+        <button id="boot-fallback-reload" class="boot-fallback-button" hidden type="button">
+          Recarregar
+        </button>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // rede de socorro: se o app não assumir a tela, oferece recarregar
+      (function () {
+        var fallback = document.getElementById('boot-fallback');
+        var reload = document.getElementById('boot-fallback-reload');
+        var help = document.querySelector('.boot-fallback-help');
+        if (reload) {
+          reload.addEventListener('click', function () {
+            if ('caches' in window) {
+              caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (key) { return caches.delete(key); }));
+              }).then(function () {
+                if (navigator.serviceWorker) {
+                  navigator.serviceWorker.getRegistrations().then(function (regs) {
+                    regs.forEach(function (reg) { reg.unregister(); });
+                    location.reload();
+                  });
+                } else {
+                  location.reload();
+                }
+              });
+              return;
+            }
+            location.reload();
+          });
+        }
+        setTimeout(function () {
+          if (!fallback || fallback.dataset.replaced === '1') return;
+          if (help) help.hidden = false;
+          if (reload) reload.hidden = false;
+        }, 12000);
+      })();
+    </script>
   </body>
 </html>

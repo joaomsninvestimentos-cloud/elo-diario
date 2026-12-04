@@ -1544,3 +1544,53 @@ textarea:focus {
   font-size: 0.85rem;
   text-align: center;
 }
+
+/* Tela de abertura que aparece mesmo sem JavaScript */
+.boot-fallback {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: #f7f3ec;
+  color: #3e4c59;
+}
+
+.boot-fallback-mark {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: #ff9f68;
+  color: #1a1a1a;
+  font-size: 1.6rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  font-family: 'Lora', serif;
+}
+
+.boot-fallback-text {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.boot-fallback-help {
+  margin: 0;
+  max-width: 320px;
+  font-size: 0.82rem;
+  color: #7b8794;
+  line-height: 1.4;
+}
+
+.boot-fallback-button {
+  padding: 12px 22px;
+  border: 0;
+  border-radius: 12px;
+  background: #ff9f68;
+  color: #1a1a1a;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
