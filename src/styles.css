@@ -1427,3 +1427,119 @@ textarea:focus {
   border-radius: 8px;
   padding: 5px 10px;
 }
+
+/* Imagens nas páginas */
+.images-block {
+  border-top: 1px dashed #e1e8f0;
+  padding-top: 10px;
+}
+
+.images-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.image-button {
+  border: 1px solid #d3dae3;
+  background: #fff;
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: 0.82rem;
+  color: #1f2933;
+  cursor: pointer;
+}
+
+.images-hint {
+  font-size: 0.72rem;
+  color: #9aa5b1;
+}
+
+.images-error {
+  font-size: 0.78rem;
+  color: #b42318;
+  margin: 0 0 8px;
+}
+
+.images-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+}
+
+.image-card {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.image-thumb-button {
+  padding: 0;
+  border: 1px solid #e1e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+  cursor: zoom-in;
+  line-height: 0;
+}
+
+.image-thumb-button img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.image-caption {
+  width: 100%;
+  border: 1px solid #e1e8f0;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 0.78rem;
+  font-family: inherit;
+}
+
+.image-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  color: #9aa5b1;
+}
+
+.image-remove {
+  border: 0;
+  background: transparent;
+  color: #b42318;
+  font-size: 0.7rem;
+  cursor: pointer;
+  padding: 0;
+}
+
+.image-zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(15, 20, 25, 0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+}
+
+.image-zoom img {
+  max-width: 100%;
+  max-height: 82vh;
+  border-radius: 8px;
+}
+
+.image-zoom p {
+  color: #e4e7eb;
+  margin: 0;
+  font-size: 0.85rem;
+  text-align: center;
+}

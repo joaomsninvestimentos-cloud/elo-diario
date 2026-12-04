@@ -68,3 +68,38 @@ grant execute on function auth.uid() to authenticated;
 
 -- Verificação rápida (deve retornar 0 linhas antes do primeiro uso):
 -- select count(*) from public.notes;
+
+
+-- ---------------------------------------------------------------------------
+-- Imagens anexadas às páginas
+-- Guardadas aqui (e não dentro de notes) para a sincronização do texto não
+-- arrastar imagens grandes. Rode este trecho no SQL Editor do Supabase.
+-- ---------------------------------------------------------------------------
+create table if not exists public.attachments (
+  id uuid primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  note_id uuid not null,
+  data_url text not null,
+  width integer not null default 0,
+  height integer not null default 0,
+  caption text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  caption_at timestamptz not null default now(),
+  deleted boolean not null default false
+);
+
+create index if not exists attachments_user_idx on public.attachments (user_id);
+create index if not exists attachments_note_idx on public.attachments (note_id);
+
+alter table public.attachments enable row level security;
+
+drop policy if exists "attachments_owner_all" on public.attachments;
+create policy "attachments_owner_all" on public.attachments
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.attachments to authenticated;
+grant execute on function auth.uid() to authenticated;

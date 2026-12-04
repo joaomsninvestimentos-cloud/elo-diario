@@ -1,7 +1,14 @@
 import { getSupabase, isCloudConfigured, TABLE } from './supabase';
 import { friendlySyncError } from './errors';
-import { getAllNotes, putNotes, loadSyncMeta, saveSyncMeta } from './db';
-import type { Note } from './types';
+import {
+  getAllAttachments,
+  getAllNotes,
+  putAttachments,
+  putNotes,
+  loadSyncMeta,
+  saveSyncMeta,
+} from './db';
+import type { Attachment, Note } from './types';
 
 interface RemoteNote {
   id: string;
@@ -118,6 +125,92 @@ export const planPush = (locals: Note[], merged: Note[], remoteIds: Set<string>)
   return [...merged.filter((note) => note.dirty), ...onlyLocal];
 };
 
+const ATTACH_TABLE = 'attachments';
+
+interface RemoteAttachment {
+  id: string;
+  user_id: string;
+  note_id: string;
+  data_url: string;
+  width: number;
+  height: number;
+  caption: string;
+  created_at: string;
+  updated_at: string;
+  caption_at: string;
+  deleted: boolean;
+}
+
+const attachmentToRemote = (item: Attachment, userId: string) => ({
+  id: item.id,
+  user_id: userId,
+  note_id: item.noteId,
+  data_url: item.dataUrl,
+  width: item.width,
+  height: item.height,
+  caption: item.caption,
+  created_at: stamp(item.createdAt) ?? new Date().toISOString(),
+  updated_at: stamp(item.updatedAt) ?? new Date().toISOString(),
+  caption_at: stamp(item.captionAt) ?? stamp(item.updatedAt) ?? new Date().toISOString(),
+  deleted: item.deleted,
+});
+
+const attachmentFromRemote = (row: RemoteAttachment): Attachment => ({
+  id: row.id,
+  noteId: row.note_id,
+  dataUrl: row.data_url,
+  width: row.width,
+  height: row.height,
+  caption: row.caption ?? '',
+  createdAt: stamp(row.created_at) ?? new Date().toISOString(),
+  updatedAt: stamp(row.updated_at) ?? new Date().toISOString(),
+  captionAt: stamp(row.caption_at) ?? stamp(row.updated_at) ?? new Date().toISOString(),
+  deleted: Boolean(row.deleted),
+  dirty: false,
+  serverUpdatedAt: stamp(row.updated_at),
+});
+
+/** anexos: mesma regra de mesclagem por carimbo, só que em tabela separada */
+const syncAttachments = async (supabase: NonNullable<ReturnType<typeof getSupabase>>, userId: string) => {
+  const locals = await getAllAttachments();
+  const { data, error } = await supabase.from(ATTACH_TABLE).select('*').eq('user_id', userId);
+  if (error) throw error;
+
+  const remoteRows = (data ?? []) as RemoteAttachment[];
+  const localMap = new Map(locals.map((item) => [item.id, item]));
+  const remoteIds = new Set(remoteRows.map((row) => row.id));
+
+  let incoming = 0;
+  const merged = remoteRows.map((row) => {
+    const local = localMap.get(row.id);
+    const remote = attachmentFromRemote(row);
+    if (!local) {
+      incoming += 1;
+      return remote;
+    }
+    // fica com a versão mais recente dos metadados, mas nunca perde a imagem local
+    if (local.dirty && local.updatedAt >= remote.updatedAt) return local;
+    if (local.updatedAt !== remote.updatedAt) incoming += 1;
+    return { ...remote, dataUrl: remote.dataUrl || local.dataUrl };
+  });
+  if (merged.length) await putAttachments(merged);
+
+  const toPush = locals.filter(
+    (item) => item.dirty || (item.serverUpdatedAt === null && !remoteIds.has(item.id)) || !remoteIds.has(item.id),
+  );
+  if (toPush.length) {
+    const { error: pushError } = await supabase
+      .from(ATTACH_TABLE)
+      .upsert(toPush.map((item) => attachmentToRemote(item, userId)), { onConflict: 'id' });
+    if (pushError) throw pushError;
+    await putAttachments(
+      toPush.map((item) => ({ ...item, dirty: false, serverUpdatedAt: item.updatedAt })),
+    );
+  }
+
+  return { incoming };
+};
+
 export interface SyncResult {
   pushed: number;
   pulled: number;
@@ -162,9 +255,23 @@ export const syncNow = async (userId: string): Promise<SyncResult> => {
       await putNotes(toPush.map((note) => ({ ...note, dirty: false, serverUpdatedAt: note.updatedAt })));
     }
 
+    // imagens: tentativa própria, para uma falha de anexo não travar as páginas
+    let attachmentsIncoming = 0;
+    try {
+      const attachmentResult = await syncAttachments(supabase, userId);
+      attachmentsIncoming = attachmentResult.incoming;
+    } catch {
+      // tabela pode não existir ainda (usuário não rodou o SQL): segue sem imagens
+    }
+
     const now = new Date().toISOString();
     await saveSyncMeta({ ...meta, lastPulledAt: now, lastSyncedAt: now, lastError: null });
-    return { pushed: toPush.length, pulled: merged.length, skipped: false, incoming };
+    return {
+      pushed: toPush.length,
+      pulled: merged.length,
+      skipped: false,
+      incoming: incoming + attachmentsIncoming,
+    };
   } catch (error) {
     const message = friendlySyncError(error);
     await saveSyncMeta({ ...meta, lastError: message });
