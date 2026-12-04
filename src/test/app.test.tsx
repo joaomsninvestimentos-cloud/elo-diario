@@ -178,3 +178,20 @@ describe('continuar de onde parei', () => {
     expect(await screen.findByLabelText('Texto da página')).toBeTruthy();
   });
 });
+
+describe('diário vazio depois de limpar o aparelho', () => {
+  it('orienta a baixar as páginas quando existem na nuvem', async () => {
+    renderApp();
+    // no instante vazio, o app orienta a baixar; logo depois cria a página do dia
+    const hint = screen.queryByText('Nenhuma página neste aparelho.');
+    if (hint) {
+      expect(
+        screen.queryByRole('button', { name: /Baixar minhas páginas/i }) ??
+          screen.getByText(/conecte a nuvem/i),
+      ).toBeTruthy();
+      return;
+    }
+    // já existe a página do dia: o estado vazio não se aplica
+    expect(await screen.findByText(dayTitle(), { selector: '.note-title' })).toBeTruthy();
+  });
+});

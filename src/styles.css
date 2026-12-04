@@ -1594,3 +1594,15 @@ textarea:focus {
   font-weight: 600;
   cursor: pointer;
 }
+
+.empty-restore {
+  margin-top: 10px;
+}
+
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 24px 12px;
+  text-align: center;
+}

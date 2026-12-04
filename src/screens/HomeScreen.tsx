@@ -157,10 +157,31 @@ export default function HomeScreen({
 
       {!notes.length && (
         <div className="empty-state">
-          <p>Nenhuma página ainda.</p>
-          <p className="muted small">
-            Toque em “Nova página” e use a caneta ou o dedo para começar a escrever.
-          </p>
+          <p>Nenhuma página neste aparelho.</p>
+          {cloud ? (
+            <>
+              <p className="muted small">
+                Suas páginas ficam na nuvem. Toque abaixo para baixar o diário para este aparelho.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary empty-restore"
+                onClick={onSync}
+                disabled={syncing}
+              >
+                {syncing ? 'Baixando do diário na nuvem…' : '⬇ Baixar minhas páginas da nuvem'}
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="muted small">
+                Toque em “Nova página” e use a caneta ou o dedo para começar a escrever.
+              </p>
+              <p className="muted small">
+                Se você já escrevia em outro aparelho, conecte a nuvem nos Ajustes para trazer o diário.
+              </p>
+            </>
+          )}
         </div>
       )}
       {careOpen && (
