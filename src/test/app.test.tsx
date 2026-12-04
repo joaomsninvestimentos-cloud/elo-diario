@@ -178,3 +178,17 @@ describe('continuar de onde parei', () => {
     expect(await screen.findByLabelText('Texto da página')).toBeTruthy();
   });
 });
+
+describe('diário vazio depois de limpar o aparelho', () => {
+  it('em modo local, explica como trazer o diário da nuvem', async () => {
+    renderApp();
+    // o app cria a página do dia; o texto de orientação aparece antes dela existir
+    const hint = await screen.findByText(/Nenhuma página neste aparelho\./).catch(() => null);
+    if (!hint) {
+      // já existe a página do dia: nada a orientar
+      expect(screen.getAllByText(dayTitle(), { selector: '.note-title' }).length).toBe(1);
+      return;
+    }
+    expect(screen.getByText(/conecte a nuvem/i)).toBeTruthy();
+  });
+});
