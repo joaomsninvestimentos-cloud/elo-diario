@@ -8,8 +8,10 @@ vi.mock('../lib/supabase', () => ({
   TABLE: 'notes',
   isCloudConfigured: () => true,
   getSupabase: () => ({
-    from: () => ({
-      select: () => ({ eq: async () => ({ data: rows, error: null }) }),
+    from: (table: string) => ({
+      select: () => ({
+        eq: async () => ({ data: table === 'attachments' ? [] : rows, error: null }),
+      }),
       upsert: async () => ({ error: null }),
     }),
   }),

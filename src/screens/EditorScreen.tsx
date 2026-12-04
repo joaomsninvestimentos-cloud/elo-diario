@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Clock from '../components/Clock';
+import ImageAttachments from '../components/ImageAttachments';
 import { BUTTONS, type FormatAction } from '../lib/formatting';
 import {
   caretOffset,
@@ -23,6 +24,8 @@ import {
 } from '../lib/types';
 import { PEN_COLORS, PEN_SIZES, SMOOTHING_LABEL, inkToDataUrl, type Smoothing } from '../lib/ink';
 import { extractText } from '../lib/ocr';
+import { MAX_ATTACHMENTS_PER_NOTE, imageFromItems, prepareImage } from '../lib/images';
+import type { Attachment } from '../lib/types';
 
 interface Props {
   note: Note;
@@ -65,6 +68,10 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
   const savedAtRef = useRef(Date.now());
   const savedTimerRef = useRef<number | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const addImageRef = useRef<((file: File) => void) | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [savingNow, setSavingNow] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
@@ -186,6 +193,82 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
   };
 
   const header = useMemo(() => noteLabel({ ...draft, title }), [draft, title]);
+
+  // Ctrl+V fora do texto também anexa imagem (print da tela inteira)
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      // dentro do texto o handler do editor já cuida
+      if (target?.closest?.('[contenteditable="true"]')) return;
+      const file = imageFromItems(event.clipboardData?.items ?? null);
+      if (!file) return;
+      event.preventDefault();
+      addImageRef.current?.(file);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
+
+  // carrega as imagens da página ao abrir
+  useEffect(() => {
+    let active = true;
+    import('../lib/db').then((db) =>
+      db.getAttachmentsForNote(note.id).then((rows) => {
+        if (active) setAttachments(rows);
+      }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [note.id]);
+
+  /** guarda (ou atualiza) uma imagem desta página */
+  const storeAttachment = async (attachment: Attachment) => {
+    const { putAttachment } = await import('../lib/db');
+    await putAttachment(attachment);
+    setAttachments((prev) => {
+      const rest = prev.filter((item) => item.id !== attachment.id);
+      return [...rest, attachment].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    });
+  };
+
+  /** recebe imagem do botão, da câmera ou do Ctrl+V */
+  const addImage = async (file: File) => {
+    setImageError(null);
+    if (attachments.length >= MAX_ATTACHMENTS_PER_NOTE) {
+      setImageError(`Esta página já tem ${MAX_ATTACHMENTS_PER_NOTE} imagens. Remova alguma para adicionar outra.`);
+      return;
+    }
+    setImageBusy(true);
+    try {
+      const prepared = await prepareImage(file);
+      const { emptyAttachment } = await import('../lib/types');
+      await storeAttachment(
+        emptyAttachment(note.id, prepared.dataUrl, prepared.width, prepared.height),
+      );
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : 'Não consegui adicionar a imagem.');
+    } finally {
+      setImageBusy(false);
+    }
+  };
+
+  addImageRef.current = addImage;
+
+  const removeImage = async (id: string) => {
+    const target = attachments.find((item) => item.id === id);
+    if (!target) return;
+    const now = new Date().toISOString();
+    await storeAttachment({ ...target, deleted: true, dirty: true, updatedAt: now });
+    setAttachments((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const captionImage = async (id: string, caption: string) => {
+    const target = attachments.find((item) => item.id === id);
+    if (!target) return;
+    const now = new Date().toISOString();
+    await storeAttachment({ ...target, caption, captionAt: now, updatedAt: now, dirty: true });
+  };
 
   /** aplica negrito/itálico/marcador na seleção — o texto muda na hora */
   const format = (action: FormatAction) => {
@@ -570,7 +653,14 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
             data-placeholder="Escreva aqui o texto do diário…"
             onInput={onBodyInput}
             onPaste={(event) => {
-              // cola como texto puro: nada de HTML vindo de fora
+              const image = imageFromItems(event.clipboardData?.items ?? null);
+              if (image) {
+                // print colado com Ctrl+V vira imagem da página
+                event.preventDefault();
+                addImage(image);
+                return;
+              }
+              // texto cola como texto puro: nada de HTML vindo de fora
               event.preventDefault();
               const text = event.clipboardData.getData('text/plain');
               document.execCommand('insertText', false, text);
@@ -591,6 +681,14 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
               Prefiro escrever à mão nesta página
             </button>
           )}
+          <ImageAttachments
+            attachments={attachments}
+            busy={imageBusy}
+            error={imageError}
+            onPick={addImage}
+            onRemove={removeImage}
+            onCaption={captionImage}
+          />
           {ocrMessage && <p className="ocr-message">{ocrMessage}</p>}
           <button
             type="button"

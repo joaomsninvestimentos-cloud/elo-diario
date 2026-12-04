@@ -1,11 +1,12 @@
 import { openDB, type IDBPDatabase } from 'idb';
-import type { Note, SyncMeta } from './types';
+import type { Attachment, Note, SyncMeta } from './types';
 
 const DB_NAME = 'elo-diario';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 interface Schema {
   notes: Note;
+  attachments: Attachment;
   meta: { key: string; value: unknown };
 }
 
@@ -18,6 +19,10 @@ const db = () => {
         if (!database.objectStoreNames.contains('notes')) {
           const notes = database.createObjectStore('notes', { keyPath: 'id' });
           notes.createIndex('by-updated', 'updatedAt');
+        }
+        if (!database.objectStoreNames.contains('attachments')) {
+          const attachments = database.createObjectStore('attachments', { keyPath: 'id' });
+          attachments.createIndex('by-note', 'noteId');
         }
         if (!database.objectStoreNames.contains('meta')) {
           database.createObjectStore('meta', { keyPath: 'key' });
@@ -107,5 +112,30 @@ export const importAll = async (payload: unknown): Promise<number> => {
 /** Apaga tudo do aparelho — usado só nos testes. */
 export const clearAll = async (): Promise<void> => {
   const database = await db();
-  await Promise.all(['notes', 'meta'].map((store) => database.clear(store)));
+  await Promise.all(['notes', 'attachments', 'meta'].map((store) => database.clear(store)));
+};
+
+/* ---------------- anexos (imagens) ---------------- */
+
+export const getAllAttachments = async (): Promise<Attachment[]> => {
+  const database = await db();
+  return database.getAll('attachments');
+};
+
+export const getAttachmentsForNote = async (noteId: string): Promise<Attachment[]> => {
+  const database = await db();
+  const rows = await database.getAllFromIndex('attachments', 'by-note', noteId);
+  return rows.filter((row) => !row.deleted).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+};
+
+export const putAttachment = async (attachment: Attachment): Promise<void> => {
+  const database = await db();
+  await database.put('attachments', attachment);
+};
+
+export const putAttachments = async (attachments: Attachment[]): Promise<void> => {
+  if (!attachments.length) return;
+  const database = await db();
+  const tx = database.transaction('attachments', 'readwrite');
+  await Promise.all([...attachments.map((item) => tx.store.put(item)), tx.done]);
 };

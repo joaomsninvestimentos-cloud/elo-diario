@@ -16,6 +16,24 @@ export interface Stroke {
 
 export type Ink = Stroke[];
 
+/** imagem anexada a uma página (fica na tabela separada `attachments`) */
+export interface Attachment {
+  id: string;
+  noteId: string;
+  /** data URL já reduzida (JPEG) */
+  dataUrl: string;
+  width: number;
+  height: number;
+  /** legenda opcional */
+  caption: string;
+  createdAt: string;
+  updatedAt: string;
+  captionAt: string;
+  deleted: boolean;
+  dirty: boolean;
+  serverUpdatedAt: string | null;
+}
+
 export interface Note {
   id: string;
   title: string;
@@ -40,6 +58,24 @@ export interface SyncMeta {
   lastSyncedAt: string | null;
   lastError: string | null;
 }
+
+export const emptyAttachment = (noteId: string, dataUrl: string, width: number, height: number): Attachment => {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    noteId,
+    dataUrl,
+    width,
+    height,
+    caption: '',
+    createdAt: now,
+    updatedAt: now,
+    captionAt: now,
+    deleted: false,
+    dirty: true,
+    serverUpdatedAt: null,
+  };
+};
 
 export const emptyNote = (title = ''): Note => {
   const now = new Date().toISOString();
