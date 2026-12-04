@@ -37,6 +37,13 @@ const start = async () => {
     // sem nuvem o app abre em modo local
   }
 
+  // o React assume a tela: o fallback do HTML pode sair de cena
+  const fallback = document.getElementById('boot-fallback');
+  if (fallback) {
+    fallback.dataset.replaced = '1';
+    fallback.remove();
+  }
+
   try {
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
