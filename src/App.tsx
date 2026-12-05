@@ -3,7 +3,7 @@ import { useAuth } from './lib/auth';
 import { getAllNotes, putNote, putNotes, loadSyncMeta, saveSyncMeta } from './lib/db';
 import { dailyNote, dayKey, dedupeDailyPages, isTodayPage, looksAutoTitled } from './lib/daily';
 import { emptyNote, type Note, type SyncMeta } from './lib/types';
-import { syncNow } from './lib/sync';
+import { syncNow, type SyncProgress } from './lib/sync';
 import LoginScreen from './screens/LoginScreen';
 import HomeScreen from './screens/HomeScreen';
 import EditorScreen from './screens/EditorScreen';
@@ -21,6 +21,7 @@ export default function App() {
   const [view, setView] = useState<View>({ name: 'home' });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [progress, setProgress] = useState<SyncProgress | null>(null);
   const [lastResult, setLastResult] = useState<string | null>(null);
   const [lock, setLock] = useState<LockSettings | null>(null);
   const [locked, setLocked] = useState(false);
@@ -30,6 +31,7 @@ export default function App() {
   const hiddenAt = useRef<number | null>(null);
   /** a primeira sincronização já rodou? (evita criar página repetida) */
   const firstSyncRef = useRef(false);
+  const progressTimer = useRef<number | null>(null);
 
   /**
    * Relê o banco local. Uma leitura que começou antes de uma gravação mais nova
@@ -112,6 +114,10 @@ export default function App() {
   }, [lock]);
 
   // escuta o botão voltar do Android
+  useEffect(() => () => {
+    if (progressTimer.current) window.clearTimeout(progressTimer.current);
+  }, []);
+
   useEffect(() => {
     const onPop = () => setView({ name: 'home' });
     window.addEventListener('popstate', onPop);
@@ -122,10 +128,13 @@ export default function App() {
     if (!session?.user.id || !cloud) return;
     setSyncing(true);
     setLastResult(null);
-    const result = await syncNow(session.user.id);
+    setProgress(null);
+    const result = await syncNow(session.user.id, (next) => setProgress(next));
     await refresh();
     setSyncing(false);
     firstSyncRef.current = true;
+    // deixa o "Pronto" visível por um instante antes de sumir
+    progressTimer.current = window.setTimeout(() => setProgress(null), 900);
     if (result.error) setLastResult(`erro: ${result.error}`);
     else if (result.incoming) setLastResult(`${result.incoming} novidade(s) de outro aparelho`);
     else setLastResult('Tudo sincronizado');
@@ -306,6 +315,7 @@ export default function App() {
           notes={notes.filter((note) => !note.deleted)}
           meta={meta}
           syncing={syncing}
+          progress={progress}
           cloud={cloud}
           lastResult={lastResult}
           onOpen={openNote}

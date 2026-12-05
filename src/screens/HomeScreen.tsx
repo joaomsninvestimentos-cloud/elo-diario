@@ -4,11 +4,13 @@ import { stripMarkup } from '../lib/markup';
 import CareSheet from '../components/CareSheet';
 import NoteCard from '../components/NoteCard';
 import { noteLabel, type Note, type SyncMeta } from '../lib/types';
+import type { SyncProgress } from '../lib/sync';
 
 interface Props {
   notes: Note[];
   meta: SyncMeta | null;
   syncing: boolean;
+  progress: SyncProgress | null;
   cloud: boolean;
   lastResult: string | null;
   onOpen: (id: string) => void;
@@ -21,6 +23,7 @@ export default function HomeScreen({
   notes,
   meta,
   syncing,
+  progress,
   cloud,
   lastResult,
   onOpen,
@@ -117,6 +120,27 @@ export default function HomeScreen({
           {syncing ? '↻' : '⟳'}
         </button>
       </div>
+
+      {cloud && (syncing || progress) && (
+        <div className="sync-progress" role="status" aria-live="polite">
+          <div className="sync-progress-track">
+            <div
+              className={progress?.stage === 'done' ? 'sync-progress-fill done' : 'sync-progress-fill'}
+              style={{ width: `${Math.round((progress?.fraction ?? 0.05) * 100)}%` }}
+            />
+          </div>
+          <span className="sync-progress-label">
+            {progress
+              ? progress.stage === 'done'
+                ? progress.pages > 0
+                  ? `Pronto — ${progress.pages} página(s) atualizada(s)`
+                  : 'Pronto'
+                : progress.label
+              : 'Conectando à nuvem'}
+            {syncing && <em className="sync-dots" aria-hidden="true">…</em>}
+          </span>
+        </div>
+      )}
 
       <p className="sync-line">
         {!cloud

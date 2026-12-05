@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { analyzeJournal, normalize } from './signals';
 import type { Note } from './types';
 
-const note = (id: string, body: string, updatedAt = '2026-11-28T12:00:00.000Z', title = ''): Note =>
+// data recente: o teste não pode depender do dia em que roda
+const recent = (hoursAgo = 1) => new Date(Date.now() - hoursAgo * 3600_000).toISOString();
+
+const note = (id: string, body: string, updatedAt = recent(), title = ''): Note =>
   ({
     id,
     title,
