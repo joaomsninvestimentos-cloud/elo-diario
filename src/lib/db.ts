@@ -56,6 +56,16 @@ export const openDbSafe = async (timeoutMs = 4000) => {
   }
 };
 
+/** testa o banco local sem gravar nada — usado no Diagnóstico */
+export const checkDb = async (): Promise<string | null> => {
+  try {
+    await openDbSafe(3000);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : 'banco local indisponível';
+  }
+};
+
 export const getAllNotes = async (): Promise<Note[]> => {
   const database = await openDbSafe();
   const notes = await database.getAll('notes');
@@ -68,13 +78,14 @@ export const putNote = async (note: Note): Promise<void> => {
 };
 
 export const putNotes = async (notes: Note[]): Promise<void> => {
-  const database = await db();
+  if (!notes.length) return;
+  const database = await openDbSafe();
   const tx = database.transaction('notes', 'readwrite');
   await Promise.all([...notes.map((note) => tx.store.put(note)), tx.done]);
 };
 
 export const deleteNoteLocal = async (id: string): Promise<void> => {
-  const database = await db();
+  const database = await openDbSafe();
   await database.delete('notes', id);
 };
 
@@ -85,7 +96,9 @@ export const getMeta = async <T>(key: string, fallback: T): Promise<T> => {
 };
 
 export const setMeta = async (key: string, value: unknown): Promise<void> => {
-  const database = await db();
+  // tempo limite também nas gravações: se o banco local estiver travado
+  // (outra aba com versão antiga), a tela não pode ficar presa em "Conectando…"
+  const database = await openDbSafe();
   await database.put('meta', { key, value });
 };
 
@@ -158,7 +171,7 @@ export const putAttachment = async (attachment: Attachment): Promise<void> => {
 
 export const putAttachments = async (attachments: Attachment[]): Promise<void> => {
   if (!attachments.length) return;
-  const database = await db();
+  const database = await openDbSafe();
   const tx = database.transaction('attachments', 'readwrite');
   await Promise.all([...attachments.map((item) => tx.store.put(item)), tx.done]);
 };
