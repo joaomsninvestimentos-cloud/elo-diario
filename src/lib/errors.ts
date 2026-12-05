@@ -32,6 +32,9 @@ export const friendlySyncError = (error: unknown): string => {
   if (/jwt|invalid api key|apikey/i.test(raw)) {
     return 'Chave da nuvem inválida. Copie de novo a chave "default" em API Keys.';
   }
+  if (/payload too large|entity too large|413/i.test(raw)) {
+    return 'Uma imagem é grande demais para a nuvem. Tire a foto de novo pelo botão 📷 Foto (ela é reduzida) ou remova e anexe outra.';
+  }
   if (/failed to fetch|network|load failed/i.test(raw)) {
     return 'Sem conexão com a nuvem. Verifique a internet e tente de novo.';
   }

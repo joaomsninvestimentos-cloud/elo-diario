@@ -2,7 +2,14 @@
  * Diagnóstico do aparelho — obrigatório para entender por que uma página
  * não chegou no outro aparelho. Tudo local, nada é enviado.
  */
-import { checkDb, getAllNotes, getDbProblem, loadSyncMeta } from './db';
+import {
+  checkDb,
+  getAllAttachments,
+  getAllNotes,
+  getDbProblem,
+  isStorageFallback,
+  loadSyncMeta,
+} from './db';
 import { dailyNoteId, dayKey } from './daily';
 import type { Note } from './types';
 import { isCloudConfigured } from './supabase';
@@ -16,7 +23,12 @@ const date = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('pt-BR') : 'nunca';
 
 export const localDiagnose = async (userId: string | null): Promise<DiagnoseReport> => {
-  const [notes, meta] = await Promise.all([getAllNotes(), loadSyncMeta()]);
+  const [notes, meta, attachments] = await Promise.all([
+    getAllNotes(),
+    loadSyncMeta(),
+    getAllAttachments().catch(() => []),
+  ]);
+  const pendingImages = attachments.filter((item) => item.dirty && !item.deleted).length;
   const dbProblem = await checkDb();
   const dbDetail = getDbProblem();
   const stale = (iso: string | undefined) =>
@@ -33,6 +45,19 @@ export const localDiagnose = async (userId: string | null): Promise<DiagnoseRepo
     { label: 'Aparelho', value: navigator.userAgent.includes('Android') ? 'Android' : navigator.platform },
     { label: 'Conta', value: userId ? `${userId.slice(0, 8)}…` : 'sem login (modo local)', bad: !userId },
     { label: 'Nuvem', value: isCloudConfigured() ? 'configurada' : 'não configurada', bad: !isCloudConfigured() },
+    {
+      label: 'Imagens neste aparelho',
+      value: attachments.length
+        ? `${attachments.filter((item) => !item.deleted).length} guardada(s)` +
+          (pendingImages ? ` · ${pendingImages} esperando envio` : '')
+        : 'nenhuma',
+      bad: pendingImages > 0,
+    },
+    {
+      label: 'Modo de armazenamento',
+      value: isStorageFallback() ? 'modo seguro (sem imagens permanentes)' : 'normal',
+      bad: isStorageFallback(),
+    },
     {
       label: 'Banco do navegador',
       value: dbProblem ? `com problema: ${dbProblem}` : 'ok',

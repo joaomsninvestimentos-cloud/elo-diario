@@ -222,6 +222,10 @@ export default function App() {
     // deixa o "Pronto" visível por um instante antes de sumir
     progressTimer.current = window.setTimeout(() => setProgress(null), 900);
     if (result.error) setLastResult(`erro: ${result.error}`);
+    else if (result.oversize)
+      setLastResult(
+        `${result.incoming ? `${result.incoming} novidade(s) · ` : ''}${result.oversize} imagem(ns) grande(s) demais ficaram só neste aparelho`,
+      );
     else if (result.incoming) setLastResult(`${result.incoming} novidade(s) de outro aparelho`);
     else setLastResult('Tudo sincronizado');
   }, [session, cloud, refresh]);
