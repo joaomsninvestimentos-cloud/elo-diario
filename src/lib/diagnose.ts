@@ -43,6 +43,17 @@ export const localDiagnose = async (userId: string | null): Promise<DiagnoseRepo
       bad: !today,
     },
     { label: 'Carimbos inválidos', value: noStamp.length ? `${noStamp.length} página(s)` : 'nenhum', bad: noStamp.length > 0 },
+    {
+      label: 'Enviadas por último',
+      value: (() => {
+        const sent = notes.filter((note) => !note.dirty && note.serverUpdatedAt);
+        if (!sent.length) return 'nenhuma ainda';
+        const latest = sent.map((note) => note.serverUpdatedAt!).sort().at(-1)!;
+        const minutes = Math.floor((Date.now() - new Date(latest).getTime()) / 60_000);
+        return minutes < 1 ? 'agora mesmo' : `há ${minutes} min`;
+      })(),
+      bad: pending.length > 0 && notes.some((note) => note.dirty && note.updatedAt < new Date(Date.now() - 15 * 60_000).toISOString()),
+    },
   ];
 
   const problems = lines.filter((line) => line.bad).length;

@@ -28,6 +28,8 @@ export default function App() {
   const syncTimer = useRef<number | null>(null);
   const revision = useRef(0);
   const hiddenAt = useRef<number | null>(null);
+  /** a primeira sincronização já rodou? (evita criar página repetida) */
+  const firstSyncRef = useRef(false);
 
   /**
    * Relê o banco local. Uma leitura que começou antes de uma gravação mais nova
@@ -94,7 +96,14 @@ export default function App() {
         return;
       }
       const away = hiddenAt.current ? Date.now() - hiddenAt.current : 0;
+      // avisos do sistema (notificação, permissão) escondem a janela por
+      // instantes: não valem como "saí do app"
+      if (away < 2_000) {
+        hiddenAt.current = null;
+        return;
+      }
       const limit = lock.autoLockMinutes * 60_000;
+      // 0 = travar em toda saída real do app
       if (lock.autoLockMinutes === 0 || away >= limit) setLocked(true);
       hiddenAt.current = null;
     };
@@ -116,6 +125,7 @@ export default function App() {
     const result = await syncNow(session.user.id);
     await refresh();
     setSyncing(false);
+    firstSyncRef.current = true;
     if (result.error) setLastResult(`erro: ${result.error}`);
     else if (result.incoming) setLastResult(`${result.incoming} novidade(s) de outro aparelho`);
     else setLastResult('Tudo sincronizado');
@@ -198,6 +208,9 @@ export default function App() {
   const dailyRef = useRef(false);
   useEffect(() => {
     if (dailyRef.current || loading) return;
+    // numa instalação nova a lista local chega vazia: esperar a primeira
+    // sincronização evita criar uma página do dia que já existe na nuvem
+    if (userId && cloud && !firstSyncRef.current) return;
     dailyRef.current = true;
     const key = dayKey();
     // se você apagou a página de hoje de propósito, ela não volta sozinha
