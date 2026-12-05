@@ -96,47 +96,77 @@ export const switchToBackupMode = (reason: string): void => {
  * Sai do modo seguro e tenta o banco do navegador de novo (usado pelo aviso
  * na tela inicial quando a outra janela já foi fechada).
  */
-export const retryIdb = async (): Promise<boolean> => {
-  // guarda o que foi escrito no modo seguro para levar junto na volta
+/**
+ * Testa o banco do navegador **sem sair do modo seguro** e, só se ele
+ * funcionar, leva o conteúdo do backup para lá. Se falhar, nada muda — é isso
+ * que faz o botão "Tentar o banco normal de novo" responder sempre.
+ */
+export const retryIdb = async (timeoutMs = 4000): Promise<{ ok: boolean; reason: string | null }> => {
+  // 1) testa abrindo uma conexão isolada, sem mexer no estado atual
+  dbPromise = null;
+  closeCurrent();
+  let testDb: IDBPDatabase<Schema> | null = null;
+  try {
+    testDb = await Promise.race([
+      db(),
+      new Promise<never>((_, reject) =>
+        window.setTimeout(
+          () => reject(new Error('o banco local não respondeu')),
+          timeoutMs,
+        ),
+      ),
+    ]);
+  } catch (error) {
+    dbPromise = null;
+    closeCurrent();
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : 'banco local indisponível',
+    };
+  }
+
+  // 2) funcionou: leva o que está no backup e passa a usar o banco normal
   const pendingNotes = loadBackup().notes;
   const pendingMeta = { ...loadBackup().meta };
   const pendingAttachments = [...backupAttachments.values()];
-
   (backend as string) = 'idb';
   backendReason = null;
   lastDbProblem = null;
-  dbBlocked = false;
-  dbPromise = null;
-  closeCurrent();
   try {
-    await openDbSafe();
-    if (backend === 'backup') return false;
-    // leva para o banco normal o que foi escrito no modo seguro
     if (pendingNotes.length) {
-      const existing = await getAllNotes();
+      const existing = await testDb.getAll('notes');
       const ids = new Set(existing.map((note) => note.id));
       const missing = pendingNotes.filter((note) => !ids.has(note.id));
-      if (missing.length) await putNotes(missing);
+      if (missing.length) {
+        const tx = testDb.transaction('notes', 'readwrite');
+        await Promise.all(missing.map((note) => tx.objectStore('notes').put(note)));
+        await tx.done;
+      }
     }
-    if (pendingAttachments.length) await putAttachments(pendingAttachments);
+    if (pendingAttachments.length) {
+      const tx = testDb.transaction('attachments', 'readwrite');
+      await Promise.all(pendingAttachments.map((item) => tx.objectStore('attachments').put(item)));
+      await tx.done;
+    }
     for (const key of Object.keys(pendingMeta)) {
       if (key === 'sync' || key === 'supabase-config') continue;
-      await setMeta(key, pendingMeta[key]);
+      await testDb.put('meta', { key, value: pendingMeta[key] });
     }
     backup = null;
+    backupAttachments.clear();
     try {
       localStorage.removeItem(FALLBACK_KEY);
     } catch {
       /* sem localStorage */
     }
     window.dispatchEvent(new Event('elo:storage-change'));
-    return true;
-  } catch {
-    // volta para o modo seguro sem perder o que estava lá
-    backup = { notes: pendingNotes, meta: pendingMeta };
-    pendingAttachments.forEach((item) => backupAttachments.set(item.id, item));
-    switchToBackupMode(lastDbProblem ?? 'banco local indisponível');
-    return false;
+    return { ok: true, reason: null };
+  } catch (error) {
+    // abriu, mas não deu para copiar: mantém o modo seguro como está
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : 'não consegui copiar o conteúdo',
+    };
   }
 };
 
