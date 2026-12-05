@@ -1,5 +1,15 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { getMeta, setMeta } from './db';
+import {
+  forgetConfig,
+  migrateConfigFromDb,
+  readStoredConfig,
+  registerCloudReader,
+  writeConfigProblem,
+  writeStoredConfig,
+  type CloudConfig,
+} from './cloudConfig';
+
+export type { CloudConfig } from './cloudConfig';
 
 /**
  * Credenciais da nuvem.
@@ -13,13 +23,6 @@ import { getMeta, setMeta } from './db';
 const envUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
 const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '';
 const envConfigured = Boolean(envUrl && envKey);
-
-const CONFIG_KEY = 'supabase-config';
-
-export interface CloudConfig {
-  url: string;
-  anonKey: string;
-}
 
 export const TABLE = 'notes';
 
@@ -68,32 +71,38 @@ export const validateCloudConfig = (config: CloudConfig): string | null => {
 
 /** lê a configuração salva no aparelho (chamar uma vez na inicialização) */
 export const initCloud = async (): Promise<void> => {
-  const stored = await getMeta<CloudConfig | null>(CONFIG_KEY, null);
+  // credenciais salvas neste aparelho (localStorage: leitura imediata, sem
+  // depender do banco do navegador, que pode estar travado)
+  const stored = readStoredConfig();
   if (stored) runtimeConfig = normalize(stored);
+  registerCloudReader(() => {
+    const next = readStoredConfig();
+    runtimeConfig = next ? normalize(next) : null;
+    client = null;
+    clientUrl = '';
+  });
+  // versão anterior guardava no IndexedDB: migra sem segurar a abertura
+  migrateConfigFromDb().catch(() => {});
 };
 
 export const saveCloudConfig = async (config: CloudConfig): Promise<void> => {
   const normalized = normalize(config);
   const problem = validateCloudConfig(normalized);
   if (problem) throw new Error(problem);
-  await setMeta(CONFIG_KEY, normalized);
+  // gravação síncrona: funciona mesmo com o banco do navegador travado
+  writeStoredConfig(normalized);
   runtimeConfig = normalized;
+  writeConfigProblem(null);
   // força a criação de um cliente novo com as credenciais novas
   client = null;
   clientUrl = '';
-  notifyCloudChange();
 };
 
 export const clearCloudConfig = async (): Promise<void> => {
-  await setMeta(CONFIG_KEY, null);
   runtimeConfig = null;
   client = null;
   clientUrl = '';
-  notifyCloudChange();
-};
-
-const notifyCloudChange = () => {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event('elo:cloud-change'));
+  await forgetConfig();
 };
 
 export const getCloudConfig = (): CloudConfig | null => {

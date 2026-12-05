@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getAllNotes } from '../lib/db';
+import { getAllNotes, repairDb } from '../lib/db';
 import { localDiagnose, reportToText, type DiagnoseReport } from '../lib/diagnose';
 import type { Note } from '../lib/types';
 
@@ -13,6 +13,31 @@ export default function DiagnoseSheet({ userId, onClose, onSync }: Props) {
   const [report, setReport] = useState<DiagnoseReport | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [copied, setCopied] = useState(false);
+  const [repairing, setRepairing] = useState(false);
+  const [repairMsg, setRepairMsg] = useState<string | null>(null);
+
+  const dbLine = report?.lines.find((line) => line.label === 'Banco do navegador');
+  const dbBad = Boolean(dbLine?.bad);
+
+  const repair = async () => {
+    if (
+      !window.confirm(
+        'Recomeçar o banco deste aparelho?\n\nO que estiver aqui e ainda não tiver ido para a nuvem pode se perder. Se você já vinculou a nuvem, toque em Enviar o que falta antes.',
+      )
+    ) {
+      return;
+    }
+    setRepairing(true);
+    setRepairMsg(null);
+    const ok = await repairDb();
+    setRepairing(false);
+    if (ok) {
+      setRepairMsg('Banco recomeçado. Fechando para recarregar…');
+      window.setTimeout(() => window.location.reload(), 1200);
+    } else {
+      setRepairMsg('Não consegui recomeçar: outra janela do Elo Diário parece estar aberta. Feche todas e tente de novo.');
+    }
+  };
 
   useEffect(() => {
     Promise.all([localDiagnose(userId), getAllNotes()]).then(([diagnose, stored]) => {
@@ -75,6 +100,25 @@ export default function DiagnoseSheet({ userId, onClose, onSync }: Props) {
                   </div>
                 ))}
             </div>
+
+            {dbBad && (
+              <div className="diagnose-fix">
+                <p className="muted small">
+                  O banco do navegador não está respondendo. Isso trava páginas novas, imagens e
+                  a conexão com a nuvem.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={repair}
+                  disabled={repairing}
+                  id="diagnose-repair"
+                >
+                  {repairing ? 'Recomeçando…' : 'Recomeçar o banco deste aparelho'}
+                </button>
+                {repairMsg && <p className="small">{repairMsg}</p>}
+              </div>
+            )}
 
             <div className="btn-row">
               <button type="button" className="btn btn-ghost" onClick={onSync}>
