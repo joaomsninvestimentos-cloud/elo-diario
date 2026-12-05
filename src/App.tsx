@@ -34,6 +34,7 @@ export default function App() {
   const [safeMode, setSafeMode] = useState(isStorageFallback());
   const [safeReason, setSafeReason] = useState<string | null>(getStorageFallbackReason());
   const [retrying, setRetrying] = useState(false);
+  const [retryMessage, setRetryMessage] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<string | null>(null);
   const [lock, setLock] = useState<LockSettings | null>(null);
   const [locked, setLocked] = useState(false);
@@ -144,11 +145,24 @@ export default function App() {
   /** tenta voltar ao banco normal depois que a janela antiga foi fechada */
   const retryStorage = useCallback(async () => {
     setRetrying(true);
-    const ok = await retryIdb();
-    setRetrying(false);
-    setSafeMode(!ok);
-    setSafeReason(ok ? null : getStorageFallbackReason());
-    if (ok) await refresh();
+    setRetryMessage(null);
+    try {
+      const { ok, reason } = await retryIdb();
+      setSafeMode(!ok);
+      setSafeReason(ok ? null : (reason ?? getStorageFallbackReason()));
+      setRetryMessage(
+        ok
+          ? 'Banco normal de volta — o aviso vai sumir.'
+          : `Ainda não deu (${reason ?? 'banco indisponível'}). Feche as outras janelas do app e tente de novo.`,
+      );
+      if (ok) await refresh();
+    } catch (error) {
+      setRetryMessage(
+        `Ainda não deu (${error instanceof Error ? error.message : 'erro'}). Tente de novo.`,
+      );
+    } finally {
+      setRetrying(false);
+    }
   }, [refresh]);
 
   useEffect(() => {
@@ -361,6 +375,7 @@ export default function App() {
           safeMode={safeMode}
           safeReason={safeReason}
           retrying={retrying}
+          retryMessage={retryMessage}
           onRetryStorage={retryStorage}
           cloud={cloud}
           lastResult={lastResult}

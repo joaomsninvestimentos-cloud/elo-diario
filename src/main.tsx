@@ -59,6 +59,13 @@ const start = async () => {
   }
 };
 
+window.addEventListener('unhandledrejection', (event) => {
+  // nunca deixar uma rejeição sem tratamento aparecer como tela parada
+  if (document.getElementById('root')?.childElementCount) return;
+  window.clearTimeout(rescueTimer);
+  showRescue(event.reason instanceof Error ? event.reason.message : 'Erro inesperado ao iniciar.');
+});
+
 window.addEventListener('error', (event) => {
   if (document.getElementById('root')?.childElementCount) return;
   window.clearTimeout(rescueTimer);

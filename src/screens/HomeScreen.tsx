@@ -15,6 +15,7 @@ interface Props {
   safeMode?: boolean;
   safeReason?: string | null;
   retrying?: boolean;
+  retryMessage?: string | null;
   onRetryStorage?: () => void;
   cloud: boolean;
   lastResult: string | null;
@@ -32,6 +33,7 @@ export default function HomeScreen({
   safeMode = false,
   safeReason = null,
   retrying = false,
+  retryMessage = null,
   onRetryStorage,
   cloud,
   lastResult,
@@ -155,6 +157,7 @@ export default function HomeScreen({
               {retrying ? 'Testando…' : 'Tentar o banco normal de novo'}
             </button>
           )}
+          {retryMessage && <p className="small safe-retry-msg">{retryMessage}</p>}
         </div>
       )}
 
