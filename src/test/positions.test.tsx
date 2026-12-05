@@ -173,3 +173,23 @@ describe('a posição nunca é perdida para o topo', () => {
     expect(resumeOffset('n1', 500)).toBe(499);
   });
 });
+
+describe('botão "Fim" leva ao fim do texto', () => {
+  it('existe na barra e avisa que foi para o fim', async () => {
+    const user = userEvent.setup();
+    render(<EditorScreen note={note(longBody)} onSave={() => {}} onBack={() => {}} onDelete={() => {}} />);
+    const end = screen.getByRole('button', { name: '↓ Fim' });
+    await user.click(end);
+    expect(await screen.findByText(/fim do texto/i)).toBeTruthy();
+  });
+
+  it('leva cada container rolável ao fim, sem depender de geometria', async () => {
+    const user = userEvent.setup();
+    render(<EditorScreen note={note(longBody)} onSave={() => {}} onBack={() => {}} onDelete={() => {}} />);
+    const editor = screen.getByLabelText('Texto da página');
+    Object.defineProperty(editor, 'scrollHeight', { value: 3000, configurable: true });
+    Object.defineProperty(editor, 'clientHeight', { value: 400, configurable: true });
+    await user.click(screen.getByRole('button', { name: '↓ Fim' }));
+    expect(editor.scrollTop).toBe(3000);
+  });
+});

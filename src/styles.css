@@ -1725,3 +1725,8 @@ textarea:focus {
   padding: 8px 14px;
   opacity: 0.9;
 }
+
+.resume-button.end {
+  border-color: #ff9f68;
+  color: #ff9f68;
+}
