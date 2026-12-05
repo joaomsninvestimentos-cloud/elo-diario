@@ -10,9 +10,11 @@ import {
 interface Props {
   /** chamado depois de conectar ou remover a nuvem */
   onChanged: () => void;
+  /** prazo para salvar as credenciais no aparelho (testes usam valor curto) */
+  connectTimeoutMs?: number;
 }
 
-export default function CloudSetup({ onChanged }: Props) {
+export default function CloudSetup({ onChanged, connectTimeoutMs = 8000 }: Props) {
   const current = getCloudConfig();
   const fromBuild = isCloudFromEnv();
   const [open, setOpen] = useState(!current);
@@ -30,7 +32,22 @@ export default function CloudSetup({ onChanged }: Props) {
     }
     setBusy(true);
     try {
-      await saveCloudConfig({ url, anonKey: key });
+      // o salvamento é local (IndexedDB). Se o banco do navegador estiver
+      // travado, avisa em 8 s em vez de ficar "Conectando…" para sempre.
+      await Promise.race([
+        saveCloudConfig({ url, anonKey: key }),
+        new Promise<never>((_, reject) =>
+          window.setTimeout(
+            () =>
+              reject(
+                new Error(
+                  'O navegador não respondeu. Feche outras janelas do Elo Diário e toque em Conectar de novo.',
+                ),
+              ),
+            connectTimeoutMs,
+          ),
+        ),
+      ]);
       setKey('');
       setOpen(false);
       onChanged();

@@ -2,7 +2,7 @@
  * Diagnóstico do aparelho — obrigatório para entender por que uma página
  * não chegou no outro aparelho. Tudo local, nada é enviado.
  */
-import { getAllNotes, loadSyncMeta } from './db';
+import { checkDb, getAllNotes, loadSyncMeta } from './db';
 import { dailyNoteId, dayKey } from './daily';
 import type { Note } from './types';
 import { isCloudConfigured } from './supabase';
@@ -17,6 +17,7 @@ const date = (iso: string | null | undefined) =>
 
 export const localDiagnose = async (userId: string | null): Promise<DiagnoseReport> => {
   const [notes, meta] = await Promise.all([getAllNotes(), loadSyncMeta()]);
+  const dbProblem = await checkDb();
   const alive = notes.filter((note) => !note.deleted);
   const pending = notes.filter((note) => note.dirty);
   const todayId = userId ? dailyNoteId(userId, dayKey()) : null;
@@ -29,6 +30,11 @@ export const localDiagnose = async (userId: string | null): Promise<DiagnoseRepo
     { label: 'Aparelho', value: navigator.userAgent.includes('Android') ? 'Android' : navigator.platform },
     { label: 'Conta', value: userId ? `${userId.slice(0, 8)}…` : 'sem login (modo local)', bad: !userId },
     { label: 'Nuvem', value: isCloudConfigured() ? 'configurada' : 'não configurada', bad: !isCloudConfigured() },
+    {
+      label: 'Banco do navegador',
+      value: dbProblem ? `com problema: ${dbProblem}` : 'ok',
+      bad: Boolean(dbProblem),
+    },
     { label: 'Páginas no aparelho', value: String(alive.length) },
     {
       label: 'Esperando envio',
