@@ -129,7 +129,16 @@ export default function App() {
     setSyncing(true);
     setLastResult(null);
     setProgress(null);
-    const result = await syncNow(session.user.id, (next) => setProgress(next));
+    let result;
+    try {
+      result = await syncNow(session.user.id, (next) => setProgress(next));
+    } catch (error) {
+      // nada pode deixar o botão girando para sempre
+      setSyncing(false);
+      setProgress(null);
+      setLastResult(`erro: ${error instanceof Error ? error.message : 'falha ao sincronizar'}`);
+      return;
+    }
     await refresh();
     setSyncing(false);
     firstSyncRef.current = true;

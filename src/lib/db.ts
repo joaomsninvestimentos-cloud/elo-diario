@@ -1,4 +1,9 @@
-import { openDB, type IDBPDatabase } from 'idb';
+import {
+  openDB,
+  type IDBPDatabase,
+  type IDBPTransaction,
+  type StoreNames,
+} from 'idb';
 import type { Attachment, Note, SyncMeta } from './types';
 
 const DB_NAME = 'elo-diario';
@@ -13,6 +18,8 @@ interface Schema {
 let dbPromise: Promise<IDBPDatabase<Schema>> | null = null;
 /** conexão aberta (para poder fechá-la antes de recomeçar o banco) */
 let currentDb: IDBPDatabase<Schema> | null = null;
+/** transações abertas: se uma travar, é por causa delas */
+const openTransactions = new Set<IDBPTransaction<Schema, StoreNames<Schema>[], 'readwrite'>>();
 
 const db = () => {
   if (!dbPromise) {
@@ -52,16 +59,96 @@ const db = () => {
  * (migração travada por outra aba, aparelho lento), recria a conexão em vez
  * de deixar o app para sempre na tela de carregando.
  */
-export const openDbSafe = async (timeoutMs = 4000) => {
+/** último motivo de falha do banco local (mostrado no Diagnóstico) */
+let lastDbProblem: string | null = null;
+/** o app já tentou se consertar sozinho nesta sessão? */
+let autoRepairTried = false;
+
+export const getDbProblem = (): string | null => lastDbProblem;
+
+export const openDbSafe = async (timeoutMs = 10_000) => {
   const attempt = db();
   const timeout = new Promise<never>((_, reject) =>
-    window.setTimeout(() => reject(new Error('tempo esgotado ao abrir o banco local')), timeoutMs),
+    window.setTimeout(
+      () =>
+        reject(
+          new Error(
+            `o banco local não respondeu em ${Math.round(timeoutMs / 1000)}s` +
+              (openTransactions.size ? ' (há uma gravação pendente)' : ''),
+          ),
+        ),
+      timeoutMs,
+    ),
   );
   try {
-    return await Promise.race([attempt, timeout]);
-  } catch {
+    const database = await Promise.race([attempt, timeout]);
+    lastDbProblem = null;
+    return database;
+  } catch (error) {
+    lastDbProblem = error instanceof Error ? error.message : String(error);
+    // fecha o que estiver pendurado: transação presa congela todas as outras
+    abortPendingTransactions();
+    try {
+      currentDb?.close();
+    } catch {
+      /* já fechada */
+    }
+    currentDb = null;
     dbPromise = null;
-    return Promise.race([db(), timeout]);
+    try {
+      const database = await Promise.race([db(), timeout]);
+      lastDbProblem = null;
+      return database;
+    } catch (second) {
+      // segunda falha seguida: tenta recomeçar o banco sozinho, uma vez por
+      // sessão. Um banco travado deixava o app inutilizável até alguém
+      // entrar no Diagnóstico e consertar na mão.
+      if (!autoRepairTried) {
+        autoRepairTried = true;
+        try {
+          if (await repairDb()) {
+            const database = await Promise.race([db(), timeout]);
+            lastDbProblem = null;
+            return database;
+          }
+        } catch {
+          /* segue para o erro abaixo */
+        }
+      }
+      lastDbProblem = second instanceof Error ? second.message : String(second);
+      throw second;
+    }
+  }
+};
+
+/** aborta gravações pendentes — sem isso elas seguram o banco para sempre */
+const abortPendingTransactions = () => {
+  for (const tx of openTransactions) {
+    try {
+      tx.abort();
+    } catch {
+      /* já terminou */
+    }
+  }
+  openTransactions.clear();
+};
+
+/** executa gravações numa transação rastreável (para poder abortar se travar) */
+const withTx = async <T>(
+  stores: StoreNames<Schema>[],
+  run: (
+    tx: IDBPTransaction<Schema, StoreNames<Schema>[], 'readwrite'>,
+  ) => Promise<T>,
+): Promise<T> => {
+  const database = await openDbSafe();
+  const tx = database.transaction(stores, 'readwrite');
+  openTransactions.add(tx);
+  try {
+    const result = await run(tx);
+    await tx.done;
+    return result;
+  } finally {
+    openTransactions.delete(tx);
   }
 };
 
@@ -121,9 +208,10 @@ export const putNote = async (note: Note): Promise<void> => {
 
 export const putNotes = async (notes: Note[]): Promise<void> => {
   if (!notes.length) return;
-  const database = await openDbSafe();
-  const tx = database.transaction('notes', 'readwrite');
-  await Promise.all([...notes.map((note) => tx.store.put(note)), tx.done]);
+  await withTx(['notes'], async (tx) => {
+    const store = tx.objectStore('notes');
+    await Promise.all(notes.map((note) => store.put(note)));
+  });
 };
 
 export const deleteNoteLocal = async (id: string): Promise<void> => {
@@ -213,7 +301,8 @@ export const putAttachment = async (attachment: Attachment): Promise<void> => {
 
 export const putAttachments = async (attachments: Attachment[]): Promise<void> => {
   if (!attachments.length) return;
-  const database = await openDbSafe();
-  const tx = database.transaction('attachments', 'readwrite');
-  await Promise.all([...attachments.map((item) => tx.store.put(item)), tx.done]);
+  await withTx(['attachments'], async (tx) => {
+    const store = tx.objectStore('attachments');
+    await Promise.all(attachments.map((item) => store.put(item)));
+  });
 };
