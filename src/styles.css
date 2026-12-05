@@ -1616,3 +1616,59 @@ textarea:focus {
   border: 1px solid rgba(255, 159, 104, 0.35);
   margin: 10px 0;
 }
+
+/* barra de andamento da sincronização */
+.sync-progress {
+  display: grid;
+  gap: 6px;
+  margin: 2px 0 10px;
+}
+
+.sync-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.sync-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffb27f, #ff9f68);
+  transition: width 260ms ease;
+  animation: sync-shimmer 1.4s linear infinite;
+  background-size: 200% 100%;
+}
+
+.sync-progress-fill.done {
+  animation: none;
+  background: #7bc47f;
+}
+
+@keyframes sync-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.sync-progress-label {
+  font-size: 0.78rem;
+  color: #9aa5b1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sync-dots {
+  font-style: normal;
+  animation: sync-blink 1.1s steps(3, end) infinite;
+}
+
+@keyframes sync-blink {
+  50% {
+    opacity: 0.25;
+  }
+}

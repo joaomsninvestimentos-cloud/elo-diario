@@ -220,7 +220,31 @@ export interface SyncResult {
   incoming?: number;
 }
 
-export const syncNow = async (userId: string): Promise<SyncResult> => {
+/** etapas da sincronização, para a barra de andamento */
+export type SyncStage = 'notes' | 'push' | 'images' | 'done';
+
+export interface SyncProgress {
+  /** 0 a 1 */
+  fraction: number;
+  stage: SyncStage;
+  label: string;
+  /** quantas páginas desceram ou subiram nesta rodada */
+  pages: number;
+}
+
+const STAGE_LABEL: Record<SyncStage, string> = {
+  notes: 'Baixando páginas da nuvem',
+  push: 'Enviando páginas deste aparelho',
+  images: 'Baixando imagens',
+  done: 'Pronto',
+};
+
+export const syncNow = async (
+  userId: string,
+  onProgress?: (progress: SyncProgress) => void,
+): Promise<SyncResult> => {
+  const report = (stage: SyncStage, fraction: number, pages = 0) =>
+    onProgress?.({ stage, fraction, label: STAGE_LABEL[stage], pages });
   const supabase = getSupabase();
   if (!isCloudConfigured() || !supabase) {
     return { pushed: 0, pulled: 0, skipped: true, error: 'Nuvem não configurada.' };
@@ -228,11 +252,13 @@ export const syncNow = async (userId: string): Promise<SyncResult> => {
 
   const meta = await loadSyncMeta();
   try {
+    report('notes', 0.1);
     const locals = await getAllNotes();
 
     const { data, error: pullError } = await supabase.from(TABLE).select('*').eq('user_id', userId);
     if (pullError) throw pullError;
 
+    report('notes', 0.35);
     const remoteRows = (data ?? []) as RemoteNote[];
     const localMap = new Map(locals.map((note) => [note.id, note]));
     const remoteIds = new Set(remoteRows.map((row) => row.id));
@@ -245,8 +271,10 @@ export const syncNow = async (userId: string): Promise<SyncResult> => {
       return result;
     });
     if (merged.length) await putNotes(merged);
+    report('notes', 0.55, incoming);
 
     const toPush = planPush(locals, merged, remoteIds);
+    report('push', 0.7, incoming);
     if (toPush.length) {
       const { error } = await supabase
         .from(TABLE)
@@ -257,6 +285,7 @@ export const syncNow = async (userId: string): Promise<SyncResult> => {
 
     // imagens: tentativa própria, para uma falha de anexo não travar as páginas
     let attachmentsIncoming = 0;
+    report('images', 0.85, incoming);
     try {
       const attachmentResult = await syncAttachments(supabase, userId);
       attachmentsIncoming = attachmentResult.incoming;
@@ -264,8 +293,10 @@ export const syncNow = async (userId: string): Promise<SyncResult> => {
       // tabela pode não existir ainda (usuário não rodou o SQL): segue sem imagens
     }
 
+    report('images', 0.95, incoming);
     const now = new Date().toISOString();
     await saveSyncMeta({ ...meta, lastPulledAt: now, lastSyncedAt: now, lastError: null });
+    report('done', 1, incoming + attachmentsIncoming);
     return {
       pushed: toPush.length,
       pulled: merged.length,
