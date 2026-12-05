@@ -2,7 +2,7 @@
  * Diagnóstico do aparelho — obrigatório para entender por que uma página
  * não chegou no outro aparelho. Tudo local, nada é enviado.
  */
-import { checkDb, getAllNotes, loadSyncMeta } from './db';
+import { checkDb, getAllNotes, getDbProblem, loadSyncMeta } from './db';
 import { dailyNoteId, dayKey } from './daily';
 import type { Note } from './types';
 import { isCloudConfigured } from './supabase';
@@ -18,6 +18,9 @@ const date = (iso: string | null | undefined) =>
 export const localDiagnose = async (userId: string | null): Promise<DiagnoseReport> => {
   const [notes, meta] = await Promise.all([getAllNotes(), loadSyncMeta()]);
   const dbProblem = await checkDb();
+  const dbDetail = getDbProblem();
+  const stale = (iso: string | undefined) =>
+    iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000)) : null;
   const alive = notes.filter((note) => !note.deleted);
   const pending = notes.filter((note) => note.dirty);
   const todayId = userId ? dailyNoteId(userId, dayKey()) : null;
@@ -35,6 +38,25 @@ export const localDiagnose = async (userId: string | null): Promise<DiagnoseRepo
       value: dbProblem ? `com problema: ${dbProblem}` : 'ok',
       bad: Boolean(dbProblem),
     },
+    {
+      label: 'Sincronização travada?',
+      value: (() => {
+        if (!pending.length) return 'nada esperando envio';
+        const ages = pending
+          .map((note) => stale(note.updatedAt))
+          .filter((minutes): minutes is number => minutes !== null);
+        const worst = ages.length ? Math.max(...ages) : 0;
+        return worst >= 2 ? `sim — ${pending.length} página(s) parada(s) há ${worst} min` : 'não';
+      })(),
+      bad:
+        pending.length > 0 &&
+        Math.max(
+          0,
+          ...pending
+            .map((note) => stale(note.updatedAt))
+            .filter((minutes): minutes is number => minutes !== null),
+        ) >= 2,
+    },
     { label: 'Páginas no aparelho', value: String(alive.length) },
     {
       label: 'Esperando envio',
@@ -42,7 +64,11 @@ export const localDiagnose = async (userId: string | null): Promise<DiagnoseRepo
       bad: pending.length > 0,
     },
     { label: 'Última sincronização', value: date(meta.lastSyncedAt), bad: !meta.lastSyncedAt },
-    { label: 'Último erro', value: meta.lastError ?? 'nenhum', bad: Boolean(meta.lastError) },
+    {
+      label: 'Último erro',
+      value: meta.lastError ?? dbDetail ?? 'nenhum',
+      bad: Boolean(meta.lastError ?? dbDetail),
+    },
     {
       label: 'Página de hoje',
       value: today ? `existe (${today.id.slice(0, 8)}…)` : 'não existe neste aparelho',
