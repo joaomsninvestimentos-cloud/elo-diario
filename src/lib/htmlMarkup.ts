@@ -216,6 +216,34 @@ export const scrollToOffsetReliable = (root: HTMLElement, offset: number): boole
   return true;
 };
 
+/**
+ * Coloca o cursor no ponto salvo, foca o editor e garante a rolagem.
+ *
+ * No celular, o Android costuma **trazer o cursor para a tela** ao focar um
+ * campo editável — e ele faz isso *depois* do nosso scroll, desfazendo tudo.
+ * Por isso a rolagem é repetida em alguns quadros (que é justamente quando o
+ * navegador termina de mover o cursor).
+ */
+export const resumeAtOffset = (root: HTMLElement, offset: number): boolean => {
+  const placed = setCaretAtOffset(root, offset);
+  try {
+    root.focus({ preventScroll: false });
+  } catch {
+    root.focus();
+  }
+  // rolar agora, de novo logo depois e mais duas vezes enquanto o navegador
+  // (e o teclado virtual) terminam de ajustar a tela
+  const times = [0, 60, 180, 400];
+  let ok = scrollToOffsetReliable(root, offset);
+  times.forEach((delay) => {
+    window.setTimeout(() => {
+      const done = scrollToOffsetReliable(root, offset);
+      if (done) ok = true;
+    }, delay);
+  });
+  return ok || placed;
+};
+
 /** sobe na árvore até achar quem realmente rola (no celular pode ser um wrapper) */
 const scrollParentOf = (element: HTMLElement): HTMLElement => {
   let node: HTMLElement | null = element.parentElement;

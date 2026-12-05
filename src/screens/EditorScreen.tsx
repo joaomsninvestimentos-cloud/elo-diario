@@ -8,6 +8,7 @@ import {
   markupToHtml,
   scrollToOffset,
   scrollToOffsetReliable,
+  resumeAtOffset,
   setCaretAtOffset,
   wrapSelection,
 } from '../lib/htmlMarkup';
@@ -336,15 +337,55 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
     window.setTimeout(() => setJumpMessage(null), 2600);
   };
 
+  /**
+   * "Quem rola até o fim" — em vez de calcular geometria (que falha no
+   * celular), percorre todos os pais roláveis e leva cada um ao fim.
+   * É o que o botão do fim do texto usa, porque é o que a pessoa quer.
+   */
+  const scrollAllToEnd = () => {
+    const editor = bodyRef.current;
+    if (!editor) return;
+    // fecha o teclado: com ele aberto, o navegador realinha a tela e desfaz
+    editor.blur();
+    const scrollers: HTMLElement[] = [editor];
+    let node: HTMLElement | null = editor.parentElement;
+    while (node) {
+      const style = window.getComputedStyle(node);
+      if (/(auto|scroll|overlay)/.test(style.overflowY)) scrollers.push(node);
+      node = node.parentElement;
+    }
+    const toEnd = () => {
+      scrollers.forEach((element) => {
+        try {
+          element.scrollTop = element.scrollHeight;
+        } catch {
+          /* ignora */
+        }
+      });
+      // garante que o fim do texto fique visível quando o layout é real
+      const last = editor.lastElementChild as HTMLElement | null;
+      if (last && typeof last.scrollIntoView === 'function') {
+        try {
+          last.scrollIntoView({ block: 'end' });
+        } catch {
+          /* ignora */
+        }
+      }
+    };
+    toEnd();
+    [50, 150, 350, 700].forEach((delay) => window.setTimeout(toEnd, delay));
+    // e o cursor vai para o fim: é de onde a escrita continua
+    const end = editor.textContent?.length ?? 0;
+    setCaretAtOffset(editor, end);
+  };
+
   /** botão "Ir para onde parei" */
   const goToLastPosition = () => {
     const editor = bodyRef.current;
     if (!editor) return;
     // lê a posição guardada ANTES de qualquer movimento da tela
     const offset = resumeOffset(note.id, draft.body.length);
-    editor.focus();
-    setCaretAtOffset(editor, offset);
-    const ok = scrollToOffsetReliable(editor, offset);
+    const ok = resumeAtOffset(editor, offset);
     setShowResume(false);
     const atEnd = offset >= draft.body.length - 1;
     flashJump(
@@ -618,6 +659,18 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
             </button>
             <button type="button" className="resume-button primary" onClick={goToLastPosition}>
               {showResume ? '↩ Onde parei' : '↩ Ir para onde parei'}
+            </button>
+            <button
+              type="button"
+              className="resume-button end"
+              onClick={() => {
+                if (!bodyRef.current) return;
+                scrollAllToEnd();
+                flashJump('Fui para o fim do texto — escreva a partir daqui');
+              }}
+              title="Ir para o fim do texto"
+            >
+              ↓ Fim
             </button>
             {bookmark ? (
               <>
