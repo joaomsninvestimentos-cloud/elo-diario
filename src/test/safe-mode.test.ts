@@ -43,3 +43,13 @@ describe('modo seguro com o banco do navegador quebrado', () => {
     expect(await getMeta('qualquer', null)).toEqual({ a: 1 });
   });
 });
+
+describe('voltar do modo seguro sem perder nada', () => {
+  it('as páginas escritas no modo seguro continuam existindo', async () => {
+    localStorage.clear();
+    switchToBackupMode('teste');
+    await putNote({ ...emptyNote(), id: 'v-1', title: 'escrita no modo seguro' });
+    const notes = await getAllNotes();
+    expect(notes.some((note) => note.id === 'v-1')).toBe(true);
+  });
+});
