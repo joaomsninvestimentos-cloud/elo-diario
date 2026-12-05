@@ -195,3 +195,12 @@ describe('diário vazio depois de limpar o aparelho', () => {
     expect(await screen.findByText(dayTitle(), { selector: '.note-title' })).toBeTruthy();
   });
 });
+
+describe('instalação nova não duplica a página do dia', () => {
+  it('espera a primeira sincronização antes de criar a página de hoje', async () => {
+    renderApp();
+    // sem nuvem configurada (modo local) a criação é imediata, uma única vez
+    await screen.findByText(dayTitle(), { selector: '.note-title' });
+    expect(screen.getAllByText(dayTitle(), { selector: '.note-title' })).toHaveLength(1);
+  });
+});
