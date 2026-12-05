@@ -346,10 +346,13 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
     setCaretAtOffset(editor, offset);
     const ok = scrollToOffsetReliable(editor, offset);
     setShowResume(false);
+    const atEnd = offset >= draft.body.length - 1;
     flashJump(
-      ok
-        ? `Fui para o ponto salvo (${offset} de ${draft.body.length} caracteres)`
-        : 'Não achei a posição salva — use 🔖 Marcar para cravar o ponto',
+      !ok
+        ? 'Não achei a posição salva — use 🔖 Marcar para cravar o ponto'
+        : atEnd
+          ? 'Você parou no fim do texto — é aqui que a escrita continua'
+          : `Fui para o ponto salvo (${offset} de ${draft.body.length} caracteres)`,
     );
   };
 

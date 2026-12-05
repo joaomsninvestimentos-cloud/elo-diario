@@ -209,11 +209,24 @@ export const scrollToOffsetReliable = (root: HTMLElement, offset: number): boole
   marker.remove();
   (parent as Node | null)?.normalize?.();
 
-  if (!moved) return scrollToOffset(root, offset);
-
-  // reforça também pela conta antiga (alguns navegadores ignoram o smooth)
+  // reforça sempre pela conta antiga: no celular o scrollIntoView às vezes
+  // rola só um pedacinho e a pessoa fica "no meio do caminho"
   scrollToOffset(root, offset);
+  if (!moved) return scrollToOffset(root, offset);
   return true;
+};
+
+/** sobe na árvore até achar quem realmente rola (no celular pode ser um wrapper) */
+const scrollParentOf = (element: HTMLElement): HTMLElement => {
+  let node: HTMLElement | null = element.parentElement;
+  while (node) {
+    const style = window.getComputedStyle(node);
+    const canScroll =
+      /(auto|scroll|overlay)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 2;
+    if (canScroll) return node;
+    node = node.parentElement;
+  }
+  return element;
 };
 
 /**
@@ -256,19 +269,31 @@ export const scrollToOffset = (root: HTMLElement, offset: number): boolean => {
       ? target.startContainer.parentElement
       : (target.startContainer as HTMLElement);
 
+  const scroller = scrollParentOf(root);
   if (container && typeof container.getBoundingClientRect === 'function') {
     const rect = container.getBoundingClientRect();
-    const rootRect = root.getBoundingClientRect();
+    const scrollerRect = scroller.getBoundingClientRect();
     // só usa a geometria se ela for confiável (layout real, não jsdom)
-    if (rect.height > 0 && rootRect.height > 0) {
-      const desired = rect.top - rootRect.top - rootRect.height / 3;
-      root.scrollTop = Math.max(0, root.scrollTop + desired);
-      return true;
+    if (rect.height > 0 && scrollerRect.height > 0) {
+      const desired = rect.top - scrollerRect.top - scrollerRect.height / 3;
+      scroller.scrollTop = Math.max(0, scroller.scrollTop + desired);
+      // o alvo também pode estar dentro do próprio editor (que rola)
+      if (root !== scroller) {
+        const inner = rect.top - root.getBoundingClientRect().top;
+        if (root.scrollHeight > root.clientHeight + 2) {
+          root.scrollTop = Math.max(0, inner - root.clientHeight / 3);
+        }
+      }
+      if (scroller.scrollTop > 0 || root.scrollTop > 0) return true;
     }
   }
 
   // reserva: proporção do texto (funciona sempre)
   const total = root.textContent?.length || 1;
-  root.scrollTop = Math.max(0, (root.scrollHeight * offset) / total - root.clientHeight / 3);
+  const scrollerFinal = root.scrollHeight > root.clientHeight + 2 ? root : scroller;
+  scrollerFinal.scrollTop = Math.max(
+    0,
+    (scrollerFinal.scrollHeight * offset) / total - scrollerFinal.clientHeight / 3,
+  );
   return true;
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { htmlToMarkup, markupToHtml } from './htmlMarkup';
+import { htmlToMarkup, markupToHtml, scrollToOffset } from './htmlMarkup';
 
 describe('editor visual — texto formatado de verdade', () => {
   it('mostra negrito como <strong> (não símbolos)', () => {
@@ -56,5 +56,25 @@ describe('sublinhado', () => {
   it('convive com negrito e itálico', () => {
     const raw = '**forte** e _leve_ e __linha__';
     expect(htmlToMarkup(markupToHtml(raw))).toBe(raw);
+  });
+});
+
+describe('rolagem no celular (container que rola não é o próprio editor)', () => {
+  it('rola o container pai quando é ele quem tem a barra de rolagem', () => {
+    document.body.innerHTML = `
+      <div id="wrap" style="overflow-y:auto">
+        <div id="editor"><div>primeira linha</div><div>última linha</div></div>
+      </div>`;
+    const wrap = document.getElementById('wrap') as HTMLElement;
+    const editor = document.getElementById('editor') as HTMLElement;
+    // jsdom não calcula layout: simulamos um container rolável de verdade
+    Object.defineProperty(wrap, 'scrollHeight', { value: 1200, configurable: true });
+    Object.defineProperty(wrap, 'clientHeight', { value: 400, configurable: true });
+    Object.defineProperty(editor, 'scrollHeight', { value: 400, configurable: true });
+    Object.defineProperty(editor, 'clientHeight', { value: 400, configurable: true });
+
+    const ok = scrollToOffset(editor, 20);
+    expect(ok).toBe(true);
+    expect(wrap.scrollTop).toBeGreaterThan(0);
   });
 });

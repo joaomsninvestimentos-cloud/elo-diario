@@ -639,8 +639,11 @@ textarea:focus {
 
 .body-input {
   flex: 1;
-  min-height: 0;
+  /* garante altura utilizável mesmo com a barra de imagens aberta */
+  min-height: clamp(140px, 32dvh, 420px);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   resize: none;
   background: var(--paper-elevated);
   font-family: 'Lora', serif;
@@ -1005,7 +1008,7 @@ textarea:focus {
   }
 
   .body-input {
-    min-height: 0;
+    min-height: clamp(120px, 30dvh, 320px);
   }
 }
 
@@ -1490,6 +1493,28 @@ textarea:focus {
   width: 100%;
   height: auto;
   display: block;
+}
+
+/* no celular a foto não pode ocupar a tela do texto: vira miniatura */
+@media (max-width: 640px) {
+  .images-grid {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 8px;
+  }
+
+  .image-thumb-button {
+    max-height: 96px;
+  }
+
+  .image-thumb-button img {
+    height: 96px;
+    width: 100%;
+    object-fit: cover;
+  }
+
+  .images-hint {
+    display: none;
+  }
 }
 
 .image-caption {
