@@ -1,5 +1,6 @@
 import { getSupabase, isCloudConfigured, TABLE } from './supabase';
 import { friendlySyncError } from './errors';
+import { inspectAttachments, packForUpload } from './attachmentSize';
 import {
   getAllAttachments,
   getAllNotes,
@@ -196,19 +197,28 @@ const syncAttachments = async (supabase: NonNullable<ReturnType<typeof getSupaba
   if (merged.length) await putAttachments(merged);
 
   const toPush = locals.filter(
-    (item) => item.dirty || (item.serverUpdatedAt === null && !remoteIds.has(item.id)) || !remoteIds.has(item.id),
+    (item) =>
+      item.dirty || (item.serverUpdatedAt === null && !remoteIds.has(item.id)) || !remoteIds.has(item.id),
   );
-  if (toPush.length) {
+  // imagem grande demais nunca sobe: fica no aparelho e é avisada no Diagnóstico
+  const { tooBig } = inspectAttachments(toPush);
+  const tooBigIds = new Set(tooBig.map((item) => item.id));
+  const allowed = toPush.filter((item) => !tooBigIds.has(item.id));
+  // e o envio precisa caber numa requisição: o que sobrar vai na próxima
+  const { included } = packForUpload(allowed, (item) => item.dataUrl.length);
+  let oversize = tooBig.length;
+  if (included.length) {
     const { error: pushError } = await supabase
       .from(ATTACH_TABLE)
-      .upsert(toPush.map((item) => attachmentToRemote(item, userId)), { onConflict: 'id' });
+      .upsert(included.map((item) => attachmentToRemote(item, userId)), { onConflict: 'id' });
     if (pushError) throw pushError;
     await putAttachments(
-      toPush.map((item) => ({ ...item, dirty: false, serverUpdatedAt: item.updatedAt })),
+      included.map((item) => ({ ...item, dirty: false, serverUpdatedAt: item.updatedAt })),
     );
+    oversize += allowed.length - included.length;
   }
 
-  return { incoming };
+  return { incoming, oversize };
 };
 
 export interface SyncResult {
@@ -218,6 +228,8 @@ export interface SyncResult {
   error?: string;
   /** alterações que chegaram de outro aparelho */
   incoming?: number;
+  /** imagens que ficaram no aparelho por serem grandes demais para a nuvem */
+  oversize?: number;
 }
 
 /** etapas da sincronização, para a barra de andamento */
@@ -285,10 +297,12 @@ export const syncNow = async (
 
     // imagens: tentativa própria, para uma falha de anexo não travar as páginas
     let attachmentsIncoming = 0;
+    let oversize = 0;
     report('images', 0.85, incoming);
     try {
       const attachmentResult = await syncAttachments(supabase, userId);
       attachmentsIncoming = attachmentResult.incoming;
+      oversize = attachmentResult.oversize;
     } catch {
       // tabela pode não existir ainda (usuário não rodou o SQL): segue sem imagens
     }
@@ -302,6 +316,7 @@ export const syncNow = async (
       pulled: merged.length,
       skipped: false,
       incoming: incoming + attachmentsIncoming,
+      oversize,
     };
   } catch (error) {
     const message = friendlySyncError(error);
