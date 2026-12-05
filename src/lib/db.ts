@@ -97,6 +97,11 @@ export const switchToBackupMode = (reason: string): void => {
  * na tela inicial quando a outra janela já foi fechada).
  */
 export const retryIdb = async (): Promise<boolean> => {
+  // guarda o que foi escrito no modo seguro para levar junto na volta
+  const pendingNotes = loadBackup().notes;
+  const pendingMeta = { ...loadBackup().meta };
+  const pendingAttachments = [...backupAttachments.values()];
+
   (backend as string) = 'idb';
   backendReason = null;
   lastDbProblem = null;
@@ -106,9 +111,31 @@ export const retryIdb = async (): Promise<boolean> => {
   try {
     await openDbSafe();
     if (backend === 'backup') return false;
+    // leva para o banco normal o que foi escrito no modo seguro
+    if (pendingNotes.length) {
+      const existing = await getAllNotes();
+      const ids = new Set(existing.map((note) => note.id));
+      const missing = pendingNotes.filter((note) => !ids.has(note.id));
+      if (missing.length) await putNotes(missing);
+    }
+    if (pendingAttachments.length) await putAttachments(pendingAttachments);
+    for (const key of Object.keys(pendingMeta)) {
+      if (key === 'sync' || key === 'supabase-config') continue;
+      await setMeta(key, pendingMeta[key]);
+    }
+    backup = null;
+    try {
+      localStorage.removeItem(FALLBACK_KEY);
+    } catch {
+      /* sem localStorage */
+    }
     window.dispatchEvent(new Event('elo:storage-change'));
     return true;
   } catch {
+    // volta para o modo seguro sem perder o que estava lá
+    backup = { notes: pendingNotes, meta: pendingMeta };
+    pendingAttachments.forEach((item) => backupAttachments.set(item.id, item));
+    switchToBackupMode(lastDbProblem ?? 'banco local indisponível');
     return false;
   }
 };

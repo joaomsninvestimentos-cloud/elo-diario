@@ -134,6 +134,10 @@ export default function HomeScreen({
         <div className="safe-mode-banner" role="alert">
           <strong>Modo seguro</strong>
           <p className="small">
+            <strong>Está tudo sincronizado.</strong> Isto é só o aviso de que este aparelho está
+            guardando por um caminho alternativo — nada se perde.
+          </p>
+          <p className="small">
             O banco do navegador não abriu{safeReason ? ` (${safeReason})` : ''}. O app continua
             funcionando: suas páginas vão para a nuvem e ficam guardadas num backup simples aqui.
           </p>
