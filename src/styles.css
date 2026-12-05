@@ -1606,3 +1606,13 @@ textarea:focus {
   padding: 24px 12px;
   text-align: center;
 }
+
+.diagnose-fix {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(255, 159, 104, 0.1);
+  border: 1px solid rgba(255, 159, 104, 0.35);
+  margin: 10px 0;
+}

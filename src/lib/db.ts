@@ -11,6 +11,8 @@ interface Schema {
 }
 
 let dbPromise: Promise<IDBPDatabase<Schema>> | null = null;
+/** conexão aberta (para poder fechá-la antes de recomeçar o banco) */
+let currentDb: IDBPDatabase<Schema> | null = null;
 
 const db = () => {
   if (!dbPromise) {
@@ -32,8 +34,15 @@ const db = () => {
         // outra aba/instância está com uma versão antiga aberta: fecha a conexão
         // antiga para a migração poder acontecer (senão o app fica preso no boot)
         dbPromise?.then((database) => database.close()).catch(() => {});
+        currentDb = null;
       },
     });
+    dbPromise.then(
+      (database) => {
+        currentDb = database;
+      },
+      () => {},
+    );
   }
   return dbPromise;
 };
@@ -53,6 +62,39 @@ export const openDbSafe = async (timeoutMs = 4000) => {
   } catch {
     dbPromise = null;
     return Promise.race([db(), timeout]);
+  }
+};
+
+/**
+ * Recomeça o banco local: apaga o IndexedDB do app e devolve `true` quando
+ * conseguiu. Usado quando a abertura fica travada (banco antigo/corrompido ou
+ * outra janela segurando a conexão). As páginas continuam na nuvem.
+ */
+export const repairDb = async (timeoutMs = 6000): Promise<boolean> => {
+  // fecha a conexão atual: sem isso o apagamento fica "bloqueado" para sempre
+  try {
+    currentDb?.close();
+  } catch {
+    /* já estava fechada */
+  }
+  currentDb = null;
+  dbPromise = null;
+  try {
+    const request = indexedDB.deleteDatabase(DB_NAME);
+    const done = new Promise<boolean>((resolve) => {
+      request.onsuccess = () => resolve(true);
+      request.onerror = () => resolve(false);
+      request.onblocked = () => resolve(false);
+    });
+    const result = await Promise.race([
+      done,
+      new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), timeoutMs)),
+    ]);
+    dbPromise = null;
+    return result;
+  } catch {
+    dbPromise = null;
+    return false;
   }
 };
 
