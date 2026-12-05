@@ -64,3 +64,21 @@ describe('aviso de modo seguro', () => {
     expect(screen.queryByText('Modo seguro')).toBeNull();
   });
 });
+
+describe('conserto definitivo na tela', () => {
+  it('oferece "Criar um banco novo" no modo seguro', () => {
+    const onFresh = vi.fn();
+    render(
+      <HomeScreen
+        {...base}
+        syncing={false}
+        progress={null}
+        safeMode
+        safeReason="banco local não respondeu"
+        onStartFresh={onFresh}
+      />,
+    );
+    screen.getByRole('button', { name: /Criar um banco novo/i }).click();
+    expect(onFresh).toHaveBeenCalled();
+  });
+});

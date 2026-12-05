@@ -1693,3 +1693,10 @@ textarea:focus {
   justify-self: start;
   margin-top: 4px;
 }
+
+.safe-fresh {
+  justify-self: start;
+  font-size: 0.85rem;
+  padding: 8px 14px;
+  opacity: 0.9;
+}

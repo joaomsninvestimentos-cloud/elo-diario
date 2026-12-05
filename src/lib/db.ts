@@ -7,6 +7,18 @@ import {
 import type { Attachment, Note, SyncMeta } from './types';
 
 const DB_NAME = 'elo-diario';
+/** nome do banco em uso: se o antigo estiver inutilizável, o app abandona ele */
+const NAME_KEY = 'elo:db-name';
+const isName = (value: string) => /^elo-diario(-[a-z0-9]+)?$/.test(value);
+const dbName = (): string => {
+  try {
+    const saved = localStorage.getItem(NAME_KEY);
+    if (saved && isName(saved)) return saved;
+  } catch {
+    /* sem localStorage */
+  }
+  return DB_NAME;
+};
 /** versão mínima do banco (v2 = páginas + imagens + meta) */
 const MIN_VERSION = 2;
 /** versão usada ao criar um banco novo: com folga, para versões antigas do
@@ -183,7 +195,7 @@ const resolveVersion = async (): Promise<number> => {
   let existing: number | null = null;
   try {
     const databases = await indexedDB.databases?.();
-    existing = databases?.find((item) => item.name === DB_NAME)?.version ?? null;
+    existing = databases?.find((item) => item.name === dbName())?.version ?? null;
   } catch {
     existing = null;
   }
@@ -215,7 +227,7 @@ const db = () => {
   if (!dbPromise) {
     dbPromise = (async () => {
       const version = await resolveVersion();
-      const database = await openDB<Schema>(DB_NAME, version, {
+      const database = await openDB<Schema>(dbName(), version, {
         upgrade(database) {
           if (!database.objectStoreNames.contains('notes')) {
             const notes = database.createObjectStore('notes', { keyPath: 'id' });
@@ -366,7 +378,7 @@ export const repairDb = async (timeoutMs = 3000): Promise<boolean> => {
     /* sem localStorage */
   }
   try {
-    const request = indexedDB.deleteDatabase(DB_NAME);
+    const request = indexedDB.deleteDatabase(dbName());
     const done = new Promise<boolean>((resolve) => {
       request.onsuccess = () => resolve(true);
       request.onerror = () => resolve(false);
@@ -381,6 +393,93 @@ export const repairDb = async (timeoutMs = 3000): Promise<boolean> => {
   } catch {
     dbPromise = null;
     return false;
+  }
+};
+
+/**
+ * Abandona o banco atual e cria um novo, em folha.
+ *
+ * Serve para o caso em que o banco do navegador está **inutilizável de
+ * verdade** (não abre nem com prazo, nem depois de recomeçar). Como a nuvem é
+ * a fonte oficial, o app pode simplesmente começar num banco novo — sem
+ * depender de conseguir apagar o antigo, o que dá errado quando uma conexão
+ * presa segura o arquivo.
+ */
+export const startFreshDb = async (timeoutMs = 5000): Promise<{ ok: boolean; reason: string | null }> => {
+  const previous = dbName();
+  const next = previous === DB_NAME ? 'elo-diario-b' : DB_NAME;
+  // guarda o que existe no modo seguro para levar junto
+  const pendingNotes = loadBackup().notes;
+  const pendingMeta = { ...loadBackup().meta };
+  const pendingAttachments = [...backupAttachments.values()];
+
+  abortPendingTransactions();
+  closeCurrent();
+  dbPromise = null;
+  try {
+    localStorage.setItem(NAME_KEY, next);
+  } catch {
+    return { ok: false, reason: 'o navegador não permite guardar a escolha' };
+  }
+
+  try {
+    const database = await Promise.race([
+      db(),
+      new Promise<never>((_, reject) =>
+        window.setTimeout(() => reject(new Error('o banco novo não abriu')), timeoutMs),
+      ),
+    ]);
+    // banco novo funciona: passa a ser o oficial
+    (backend as string) = 'idb';
+    backendReason = null;
+    lastDbProblem = null;
+    dbBlocked = false;
+    currentDb = database;
+    if (pendingNotes.length) {
+      const tx = database.transaction('notes', 'readwrite');
+      await Promise.all(pendingNotes.map((note) => tx.objectStore('notes').put(note)));
+      await tx.done;
+    }
+    if (pendingAttachments.length) {
+      const tx = database.transaction('attachments', 'readwrite');
+      await Promise.all(pendingAttachments.map((item) => tx.objectStore('attachments').put(item)));
+      await tx.done;
+    }
+    for (const key of Object.keys(pendingMeta)) {
+      if (key === 'sync' || key === 'supabase-config') continue;
+      await database.put('meta', { key, value: pendingMeta[key] });
+    }
+    backup = null;
+    backupAttachments.clear();
+    try {
+      localStorage.removeItem(FALLBACK_KEY);
+    } catch {
+      /* sem localStorage */
+    }
+    // limpa o banco antigo em segundo plano (se der, ótimo; se não, é ignorado)
+    try {
+      indexedDB.deleteDatabase(previous);
+    } catch {
+      /* ignora */
+    }
+    window.dispatchEvent(new Event('elo:storage-change'));
+    return { ok: true, reason: null };
+  } catch (error) {
+    // não deu: volta para o banco anterior e continua no modo seguro
+    try {
+      localStorage.setItem(NAME_KEY, previous);
+    } catch {
+      /* ignora */
+    }
+    dbPromise = null;
+    closeCurrent();
+    switchToBackupMode(
+      error instanceof Error ? error.message : 'não consegui criar um banco novo',
+    );
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : 'não consegui criar um banco novo',
+    };
   }
 };
 

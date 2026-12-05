@@ -17,6 +17,7 @@ interface Props {
   retrying?: boolean;
   retryMessage?: string | null;
   onRetryStorage?: () => void;
+  onStartFresh?: () => void;
   cloud: boolean;
   lastResult: string | null;
   onOpen: (id: string) => void;
@@ -35,6 +36,7 @@ export default function HomeScreen({
   retrying = false,
   retryMessage = null,
   onRetryStorage,
+  onStartFresh,
   cloud,
   lastResult,
   onOpen,
@@ -155,6 +157,16 @@ export default function HomeScreen({
               disabled={retrying}
             >
               {retrying ? 'Testando…' : 'Tentar o banco normal de novo'}
+            </button>
+          )}
+          {onStartFresh && (
+            <button
+              type="button"
+              className="btn btn-ghost safe-fresh"
+              onClick={onStartFresh}
+              disabled={retrying}
+            >
+              Criar um banco novo (conserto definitivo)
             </button>
           )}
           {retryMessage && <p className="small safe-retry-msg">{retryMessage}</p>}

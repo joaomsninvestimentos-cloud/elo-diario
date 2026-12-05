@@ -9,6 +9,7 @@ import {
   isStorageFallback,
   getStorageFallbackReason,
   retryIdb,
+  startFreshDb,
 } from './lib/db';
 import { dailyNote, dayKey, dedupeDailyPages, isTodayPage, looksAutoTitled } from './lib/daily';
 import { emptyNote, type Note, type SyncMeta } from './lib/types';
@@ -66,6 +67,35 @@ export default function App() {
 
   useEffect(() => {
     refresh();
+  }, [refresh]);
+
+  /** conserto definitivo: abandona o banco quebrado e começa um novo */
+  const startFresh = useCallback(async () => {
+    if (
+      !window.confirm(
+        'Começar um banco novo neste aparelho?\n\nO app deixa de usar o banco antigo (que está travado) e cria um em folha. Suas páginas vêm da nuvem na sincronização.',
+      )
+    ) {
+      return;
+    }
+    setRetrying(true);
+    setRetryMessage(null);
+    try {
+      const { ok, reason } = await startFreshDb();
+      setSafeMode(!ok);
+      setSafeReason(ok ? null : (reason ?? getStorageFallbackReason()));
+      setRetryMessage(
+        ok
+          ? 'Banco novo criado e funcionando. Vou recarregar…'
+          : `Ainda não deu (${reason ?? 'erro'}). Tente "Recomeçar o banco" no Diagnóstico.`,
+      );
+      if (ok) {
+        await refresh();
+        window.setTimeout(() => window.location.reload(), 1200);
+      }
+    } finally {
+      setRetrying(false);
+    }
   }, [refresh]);
 
   /**
@@ -377,6 +407,7 @@ export default function App() {
           retrying={retrying}
           retryMessage={retryMessage}
           onRetryStorage={retryStorage}
+          onStartFresh={startFresh}
           cloud={cloud}
           lastResult={lastResult}
           onOpen={openNote}
