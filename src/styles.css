@@ -1672,3 +1672,24 @@ textarea:focus {
     opacity: 0.25;
   }
 }
+
+.safe-mode-banner {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  margin: 4px 0 12px;
+  border-radius: 14px;
+  background: rgba(255, 159, 104, 0.12);
+  border: 1px solid rgba(255, 159, 104, 0.4);
+}
+
+.safe-mode-banner p {
+  margin: 0;
+  color: #cbbfae;
+  line-height: 1.35;
+}
+
+.safe-mode-banner .btn {
+  justify-self: start;
+  margin-top: 4px;
+}

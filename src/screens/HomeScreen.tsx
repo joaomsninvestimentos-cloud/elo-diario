@@ -11,6 +11,11 @@ interface Props {
   meta: SyncMeta | null;
   syncing: boolean;
   progress: SyncProgress | null;
+  /** o banco do navegador não está disponível: app em modo seguro */
+  safeMode?: boolean;
+  safeReason?: string | null;
+  retrying?: boolean;
+  onRetryStorage?: () => void;
   cloud: boolean;
   lastResult: string | null;
   onOpen: (id: string) => void;
@@ -24,6 +29,10 @@ export default function HomeScreen({
   meta,
   syncing,
   progress,
+  safeMode = false,
+  safeReason = null,
+  retrying = false,
+  onRetryStorage,
   cloud,
   lastResult,
   onOpen,
@@ -120,6 +129,30 @@ export default function HomeScreen({
           {syncing ? '↻' : '⟳'}
         </button>
       </div>
+
+      {safeMode && (
+        <div className="safe-mode-banner" role="alert">
+          <strong>Modo seguro</strong>
+          <p className="small">
+            O banco do navegador não abriu{safeReason ? ` (${safeReason})` : ''}. O app continua
+            funcionando: suas páginas vão para a nuvem e ficam guardadas num backup simples aqui.
+          </p>
+          <p className="small">
+            Isso quase sempre acontece com <strong>outra janela do Elo Diário aberta</strong>.
+            Feche todas as outras e toque abaixo.
+          </p>
+          {onRetryStorage && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onRetryStorage}
+              disabled={retrying}
+            >
+              {retrying ? 'Testando…' : 'Tentar o banco normal de novo'}
+            </button>
+          )}
+        </div>
+      )}
 
       {cloud && (syncing || progress) && (
         <div className="sync-progress" role="status" aria-live="polite">

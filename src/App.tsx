@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from './lib/auth';
-import { getAllNotes, putNote, putNotes, loadSyncMeta, saveSyncMeta } from './lib/db';
+import {
+  getAllNotes,
+  putNote,
+  putNotes,
+  loadSyncMeta,
+  saveSyncMeta,
+  isStorageFallback,
+  getStorageFallbackReason,
+  retryIdb,
+} from './lib/db';
 import { dailyNote, dayKey, dedupeDailyPages, isTodayPage, looksAutoTitled } from './lib/daily';
 import { emptyNote, type Note, type SyncMeta } from './lib/types';
 import { syncNow, type SyncProgress } from './lib/sync';
@@ -22,6 +31,9 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [progress, setProgress] = useState<SyncProgress | null>(null);
+  const [safeMode, setSafeMode] = useState(isStorageFallback());
+  const [safeReason, setSafeReason] = useState<string | null>(getStorageFallbackReason());
+  const [retrying, setRetrying] = useState(false);
   const [lastResult, setLastResult] = useState<string | null>(null);
   const [lock, setLock] = useState<LockSettings | null>(null);
   const [locked, setLocked] = useState(false);
@@ -117,6 +129,27 @@ export default function App() {
   useEffect(() => () => {
     if (progressTimer.current) window.clearTimeout(progressTimer.current);
   }, []);
+
+  // o banco do navegador pode cair a qualquer momento: a tela avisa na hora
+  useEffect(() => {
+    const sync = () => {
+      setSafeMode(isStorageFallback());
+      setSafeReason(getStorageFallbackReason());
+    };
+    window.addEventListener('elo:storage-change', sync);
+    sync();
+    return () => window.removeEventListener('elo:storage-change', sync);
+  }, []);
+
+  /** tenta voltar ao banco normal depois que a janela antiga foi fechada */
+  const retryStorage = useCallback(async () => {
+    setRetrying(true);
+    const ok = await retryIdb();
+    setRetrying(false);
+    setSafeMode(!ok);
+    setSafeReason(ok ? null : getStorageFallbackReason());
+    if (ok) await refresh();
+  }, [refresh]);
 
   useEffect(() => {
     const onPop = () => setView({ name: 'home' });
@@ -325,6 +358,10 @@ export default function App() {
           meta={meta}
           syncing={syncing}
           progress={progress}
+          safeMode={safeMode}
+          safeReason={safeReason}
+          retrying={retrying}
+          onRetryStorage={retryStorage}
           cloud={cloud}
           lastResult={lastResult}
           onOpen={openNote}

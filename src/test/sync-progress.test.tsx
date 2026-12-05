@@ -39,3 +39,28 @@ describe('barra de andamento da sincronização', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 });
+
+describe('aviso de modo seguro', () => {
+  it('explica o problema e oferece tentar de novo', () => {
+    const onRetry = vi.fn();
+    render(
+      <HomeScreen
+        {...base}
+        syncing={false}
+        progress={null}
+        safeMode
+        safeReason="outra janela do Elo Diário está aberta"
+        onRetryStorage={onRetry}
+      />,
+    );
+    expect(screen.getByRole('alert').textContent).toContain('Modo seguro');
+    expect(screen.getByRole('alert').textContent).toContain('outra janela');
+    screen.getByRole('button', { name: /Tentar o banco normal/i }).click();
+    expect(onRetry).toHaveBeenCalled();
+  });
+
+  it('sem problema, o aviso não aparece', () => {
+    render(<HomeScreen {...base} syncing={false} progress={null} />);
+    expect(screen.queryByText('Modo seguro')).toBeNull();
+  });
+});

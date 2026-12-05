@@ -7,13 +7,13 @@ import {
 import type { Attachment, Note, SyncMeta } from './types';
 
 const DB_NAME = 'elo-diario';
-const DB_VERSION = 2;
-
-interface Schema {
-  notes: Note;
-  attachments: Attachment;
-  meta: { key: string; value: unknown };
-}
+/** versão mínima do banco (v2 = páginas + imagens + meta) */
+const MIN_VERSION = 2;
+/** versão usada ao criar um banco novo: com folga, para versões antigas do
+ *  app (que ainda possam estar abertas) não segurarem o banco novo */
+const FRESH_VERSION = 3;
+const VERSION_KEY = 'elo:db-version';
+const FALLBACK_KEY = 'elo:local-backup';
 
 let dbPromise: Promise<IDBPDatabase<Schema>> | null = null;
 /** conexão aberta (para poder fechá-la antes de recomeçar o banco) */
@@ -21,102 +21,246 @@ let currentDb: IDBPDatabase<Schema> | null = null;
 /** transações abertas: se uma travar, é por causa delas */
 const openTransactions = new Set<IDBPTransaction<Schema, StoreNames<Schema>[], 'readwrite'>>();
 
+interface Schema {
+  notes: Note;
+  attachments: Attachment;
+  meta: { key: string; value: unknown };
+}
+
+/* ------------------------------------------------------------------ *
+ * Modo seguro: quando o banco do navegador não funciona de jeito     *
+ * nenhum, o app continua utilizável guardando as páginas num backup  *
+ * simples (localStorage) — e a nuvem continua sendo a fonte oficial. *
+ * ------------------------------------------------------------------ */
+
+let backend: 'idb' | 'backup' = 'idb' as 'idb' | 'backup';
+let backendReason: string | null = null;
+
+export const isStorageFallback = (): boolean => backend === 'backup';
+export const getStorageFallbackReason = (): string | null => backendReason;
+
+/** último motivo de falha do banco local (mostrado no Diagnóstico) */
+let lastDbProblem: string | null = null;
+export const getDbProblem = (): string | null => lastDbProblem;
+/** o banco foi bloqueado por outra janela? */
+let dbBlocked = false;
+export const wasDbBlocked = (): boolean => dbBlocked;
+
+interface BackupData {
+  notes: Note[];
+  meta: Record<string, unknown>;
+}
+
+let backup: BackupData | null = null;
+/** imagens no modo seguro ficam só na memória (não cabem no backup) */
+const backupAttachments = new Map<string, Attachment>();
+
+const loadBackup = (): BackupData => {
+  if (backup) return backup;
+  let parsed: Partial<BackupData> = {};
+  try {
+    const raw = localStorage.getItem(FALLBACK_KEY);
+    if (raw) parsed = JSON.parse(raw) as Partial<BackupData>;
+  } catch {
+    /* backup ilegível: começa vazio */
+  }
+  backup = {
+    notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+    meta: parsed.meta && typeof parsed.meta === 'object' ? parsed.meta : {},
+  };
+  return backup;
+};
+
+const saveBackup = () => {
+  try {
+    localStorage.setItem(FALLBACK_KEY, JSON.stringify(loadBackup()));
+  } catch {
+    /* sem espaço: segue em memória */
+  }
+};
+
+/** passa para o modo seguro (uma vez); avisa a interface */
+export const switchToBackupMode = (reason: string): void => {
+  if (backend === 'backup') return;
+  backend = 'backup';
+  backendReason = reason;
+  lastDbProblem = reason;
+  try {
+    window.dispatchEvent(new Event('elo:storage-change'));
+  } catch {
+    /* sem window (testes) */
+  }
+};
+
+/**
+ * Sai do modo seguro e tenta o banco do navegador de novo (usado pelo aviso
+ * na tela inicial quando a outra janela já foi fechada).
+ */
+export const retryIdb = async (): Promise<boolean> => {
+  (backend as string) = 'idb';
+  backendReason = null;
+  lastDbProblem = null;
+  dbBlocked = false;
+  dbPromise = null;
+  closeCurrent();
+  try {
+    await openDbSafe();
+    if (backend === 'backup') return false;
+    window.dispatchEvent(new Event('elo:storage-change'));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/* ---------------------------- abertura ---------------------------- */
+
+/** versão a usar: lê a que já existe no navegador e nunca a diminui */
+const resolveVersion = async (): Promise<number> => {
+  let stored = 0;
+  try {
+    stored = Number(localStorage.getItem(VERSION_KEY)) || 0;
+  } catch {
+    stored = 0;
+  }
+  let existing: number | null = null;
+  try {
+    const databases = await indexedDB.databases?.();
+    existing = databases?.find((item) => item.name === DB_NAME)?.version ?? null;
+  } catch {
+    existing = null;
+  }
+  // banco já existe: abre exatamente a versão dele (sem upgrade = sem bloqueio)
+  if (existing && existing >= MIN_VERSION) return existing;
+  // nada existe: cria uma versão nova, longe das versões antigas do app
+  if (!existing && !stored) return FRESH_VERSION;
+  return Math.max(stored, MIN_VERSION);
+};
+
+const rememberVersion = (version: number) => {
+  try {
+    localStorage.setItem(VERSION_KEY, String(version));
+  } catch {
+    /* sem localStorage: segue sem lembrar */
+  }
+};
+
+const closeCurrent = () => {
+  try {
+    currentDb?.close();
+  } catch {
+    /* já fechada */
+  }
+  currentDb = null;
+};
+
 const db = () => {
   if (!dbPromise) {
-    dbPromise = openDB<Schema>(DB_NAME, DB_VERSION, {
-      upgrade(database) {
-        if (!database.objectStoreNames.contains('notes')) {
-          const notes = database.createObjectStore('notes', { keyPath: 'id' });
-          notes.createIndex('by-updated', 'updatedAt');
-        }
-        if (!database.objectStoreNames.contains('attachments')) {
-          const attachments = database.createObjectStore('attachments', { keyPath: 'id' });
-          attachments.createIndex('by-note', 'noteId');
-        }
-        if (!database.objectStoreNames.contains('meta')) {
-          database.createObjectStore('meta', { keyPath: 'key' });
-        }
-      },
-      blocked() {
-        // outra aba/instância está com uma versão antiga aberta: fecha a conexão
-        // antiga para a migração poder acontecer (senão o app fica preso no boot)
-        dbPromise?.then((database) => database.close()).catch(() => {});
-        currentDb = null;
-      },
+    dbPromise = (async () => {
+      const version = await resolveVersion();
+      const database = await openDB<Schema>(DB_NAME, version, {
+        upgrade(database) {
+          if (!database.objectStoreNames.contains('notes')) {
+            const notes = database.createObjectStore('notes', { keyPath: 'id' });
+            notes.createIndex('by-updated', 'updatedAt');
+          }
+          if (!database.objectStoreNames.contains('attachments')) {
+            const attachments = database.createObjectStore('attachments', { keyPath: 'id' });
+            attachments.createIndex('by-note', 'noteId');
+          }
+          if (!database.objectStoreNames.contains('meta')) {
+            database.createObjectStore('meta', { keyPath: 'key' });
+          }
+        },
+        blocked() {
+          // outra janela (versão antiga do app) está segurando o banco
+          dbBlocked = true;
+          closeCurrent();
+        },
+        blocking() {
+          // esta conexão está segurando outra: solta na hora
+          dbBlocked = true;
+          closeCurrent();
+        },
+        terminated() {
+          dbPromise = null;
+          currentDb = null;
+        },
+      });
+      rememberVersion(version);
+      currentDb = database;
+      dbBlocked = false;
+      return database;
+    })().catch((error) => {
+      dbPromise = null;
+      throw error;
     });
-    dbPromise.then(
-      (database) => {
-        currentDb = database;
-      },
-      () => {},
-    );
   }
   return dbPromise;
 };
 
+/** ultimo erro explicado de um jeito que o usuário entenda */
+const explainDbError = (error: unknown): string => {
+  const raw = error instanceof Error ? error.message : String(error);
+  if (dbBlocked) return 'outra janela do Elo Diário está aberta e segura o banco local';
+  return raw;
+};
+
 /**
- * Abertura com rede de segurança: se o banco local estourar o tempo
- * (migração travada por outra aba, aparelho lento), recria a conexão em vez
- * de deixar o app para sempre na tela de carregando.
+ * Abertura com rede de segurança: se o banco não responder (janela antiga
+ * segurando, migração travada, aparelho lento), tenta de novo, tenta
+ * recomeçar e, no fim, cai no **modo seguro** em vez de travar o app.
  */
-/** último motivo de falha do banco local (mostrado no Diagnóstico) */
-let lastDbProblem: string | null = null;
-/** o app já tentou se consertar sozinho nesta sessão? */
-let autoRepairTried = false;
-
-export const getDbProblem = (): string | null => lastDbProblem;
-
-export const openDbSafe = async (timeoutMs = 10_000) => {
-  const attempt = db();
-  const timeout = new Promise<never>((_, reject) =>
-    window.setTimeout(
-      () =>
-        reject(
-          new Error(
-            `o banco local não respondeu em ${Math.round(timeoutMs / 1000)}s` +
-              (openTransactions.size ? ' (há uma gravação pendente)' : ''),
-          ),
+export const openDbSafe = async (timeoutMs = 3000) => {
+  if (backend === 'backup') throw new Error('modo seguro ativo');
+  const withTimeout = <T,>(promise: Promise<T>, ms: number) =>
+    Promise.race([
+      promise,
+      new Promise<never>((_, reject) =>
+        window.setTimeout(
+          () =>
+            reject(
+              new Error(
+                `o banco local não respondeu em ${Math.round(ms / 1000)}s` +
+                  (openTransactions.size ? ' (há uma gravação pendente)' : ''),
+              ),
+            ),
+          ms,
         ),
-      timeoutMs,
-    ),
-  );
+      ),
+    ]);
+
   try {
-    const database = await Promise.race([attempt, timeout]);
+    const database = await withTimeout(db(), timeoutMs);
     lastDbProblem = null;
     return database;
-  } catch (error) {
-    lastDbProblem = error instanceof Error ? error.message : String(error);
-    // fecha o que estiver pendurado: transação presa congela todas as outras
+  } catch (first) {
+    lastDbProblem = explainDbError(first);
+    // solta o que estiver pendurado: transação presa congela tudo
     abortPendingTransactions();
-    try {
-      currentDb?.close();
-    } catch {
-      /* já fechada */
-    }
-    currentDb = null;
+    closeCurrent();
     dbPromise = null;
+
     try {
-      const database = await Promise.race([db(), timeout]);
+      const database = await withTimeout(db(), timeoutMs);
       lastDbProblem = null;
       return database;
     } catch (second) {
-      // segunda falha seguida: tenta recomeçar o banco sozinho, uma vez por
-      // sessão. Um banco travado deixava o app inutilizável até alguém
-      // entrar no Diagnóstico e consertar na mão.
-      if (!autoRepairTried) {
-        autoRepairTried = true;
+      lastDbProblem = explainDbError(second);
+      // banco bloqueado por outra janela: recomeçar não resolve
+      if (!dbBlocked) {
         try {
-          if (await repairDb()) {
-            const database = await Promise.race([db(), timeout]);
-            lastDbProblem = null;
-            return database;
-          }
+          await repairDb();
+          const database = await withTimeout(db(), timeoutMs);
+          lastDbProblem = null;
+          return database;
         } catch {
-          /* segue para o erro abaixo */
+          /* cai no modo seguro abaixo */
         }
       }
-      lastDbProblem = second instanceof Error ? second.message : String(second);
-      throw second;
+      const reason = lastDbProblem ?? 'banco local indisponível';
+      switchToBackupMode(reason);
+      throw new Error(reason);
     }
   }
 };
@@ -136,9 +280,7 @@ const abortPendingTransactions = () => {
 /** executa gravações numa transação rastreável (para poder abortar se travar) */
 const withTx = async <T>(
   stores: StoreNames<Schema>[],
-  run: (
-    tx: IDBPTransaction<Schema, StoreNames<Schema>[], 'readwrite'>,
-  ) => Promise<T>,
+  run: (tx: IDBPTransaction<Schema, StoreNames<Schema>[], 'readwrite'>) => Promise<T>,
 ): Promise<T> => {
   const database = await openDbSafe();
   const tx = database.transaction(stores, 'readwrite');
@@ -154,18 +296,18 @@ const withTx = async <T>(
 
 /**
  * Recomeça o banco local: apaga o IndexedDB do app e devolve `true` quando
- * conseguiu. Usado quando a abertura fica travada (banco antigo/corrompido ou
- * outra janela segurando a conexão). As páginas continuam na nuvem.
+ * conseguiu. Usado quando a abertura fica travada (banco antigo/corrompido).
+ * As páginas continuam na nuvem.
  */
-export const repairDb = async (timeoutMs = 6000): Promise<boolean> => {
-  // fecha a conexão atual: sem isso o apagamento fica "bloqueado" para sempre
-  try {
-    currentDb?.close();
-  } catch {
-    /* já estava fechada */
-  }
-  currentDb = null;
+export const repairDb = async (timeoutMs = 3000): Promise<boolean> => {
+  abortPendingTransactions();
+  closeCurrent();
   dbPromise = null;
+  try {
+    localStorage.removeItem(VERSION_KEY);
+  } catch {
+    /* sem localStorage */
+  }
   try {
     const request = indexedDB.deleteDatabase(DB_NAME);
     const done = new Promise<boolean>((resolve) => {
@@ -187,6 +329,7 @@ export const repairDb = async (timeoutMs = 6000): Promise<boolean> => {
 
 /** testa o banco local sem gravar nada — usado no Diagnóstico */
 export const checkDb = async (): Promise<string | null> => {
+  if (backend === 'backup') return backendReason ?? 'modo seguro ativo';
   try {
     await openDbSafe(3000);
     return null;
@@ -195,41 +338,110 @@ export const checkDb = async (): Promise<string | null> => {
   }
 };
 
+/* ------------------------- páginas (notes) ------------------------- */
+
+const sortNotes = (notes: Note[]) => notes.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
 export const getAllNotes = async (): Promise<Note[]> => {
-  const database = await openDbSafe();
-  const notes = await database.getAll('notes');
-  return notes.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  if (backend === 'backup') return sortNotes(loadBackup().notes);
+  try {
+    const database = await openDbSafe();
+    return sortNotes(await database.getAll('notes'));
+  } catch {
+    return sortNotes(loadBackup().notes);
+  }
 };
 
 export const putNote = async (note: Note): Promise<void> => {
-  const database = await openDbSafe();
-  await database.put('notes', note);
+  if (backend !== 'idb') {
+    const data = loadBackup();
+    data.notes = [...data.notes.filter((item) => item.id !== note.id), note];
+    saveBackup();
+    return;
+  }
+  try {
+    const database = await openDbSafe();
+    await database.put('notes', note);
+  } catch {
+    const data = loadBackup();
+    data.notes = [...data.notes.filter((item) => item.id !== note.id), note];
+    saveBackup();
+  }
 };
 
 export const putNotes = async (notes: Note[]): Promise<void> => {
   if (!notes.length) return;
-  await withTx(['notes'], async (tx) => {
-    const store = tx.objectStore('notes');
-    await Promise.all(notes.map((note) => store.put(note)));
-  });
+  if (backend !== 'idb') {
+    const data = loadBackup();
+    const map = new Map(data.notes.map((item) => [item.id, item]));
+    notes.forEach((note) => map.set(note.id, note));
+    data.notes = [...map.values()];
+    saveBackup();
+    return;
+  }
+  try {
+    await withTx(['notes'], async (tx) => {
+      const store = tx.objectStore('notes');
+      await Promise.all(notes.map((note) => store.put(note)));
+    });
+  } catch {
+    const data = loadBackup();
+    const map = new Map(data.notes.map((item) => [item.id, item]));
+    notes.forEach((note) => map.set(note.id, note));
+    data.notes = [...map.values()];
+    saveBackup();
+  }
 };
 
 export const deleteNoteLocal = async (id: string): Promise<void> => {
-  const database = await openDbSafe();
-  await database.delete('notes', id);
+  if (backend === 'backup') {
+    const data = loadBackup();
+    data.notes = data.notes.filter((note) => note.id !== id);
+    saveBackup();
+    return;
+  }
+  try {
+    const database = await openDbSafe();
+    await database.delete('notes', id);
+  } catch {
+    const data = loadBackup();
+    data.notes = data.notes.filter((note) => note.id !== id);
+    saveBackup();
+  }
 };
 
-export const getMeta = async <T>(key: string, fallback: T): Promise<T> => {
-  const database = await openDbSafe();
-  const row = await database.get('meta', key);
-  return row ? (row.value as T) : fallback;
+/* ---------------------------- meta ---------------------------- */
+
+export const getMeta = async <T,>(key: string, fallback: T): Promise<T> => {
+  if (backend === 'backup') {
+    const data = loadBackup();
+    return (key in data.meta ? (data.meta[key] as T) : fallback);
+  }
+  try {
+    const database = await openDbSafe();
+    const row = await database.get('meta', key);
+    return row ? (row.value as T) : fallback;
+  } catch {
+    const data = loadBackup();
+    return (key in data.meta ? (data.meta[key] as T) : fallback);
+  }
 };
 
 export const setMeta = async (key: string, value: unknown): Promise<void> => {
-  // tempo limite também nas gravações: se o banco local estiver travado
-  // (outra aba com versão antiga), a tela não pode ficar presa em "Conectando…"
-  const database = await openDbSafe();
-  await database.put('meta', { key, value });
+  if (backend === 'backup') {
+    const data = loadBackup();
+    data.meta[key] = value;
+    saveBackup();
+    return;
+  }
+  try {
+    const database = await openDbSafe();
+    await database.put('meta', { key, value });
+  } catch {
+    const data = loadBackup();
+    data.meta[key] = value;
+    saveBackup();
+  }
 };
 
 const defaultSyncMeta = (): SyncMeta => ({
@@ -277,32 +489,75 @@ export const importAll = async (payload: unknown): Promise<number> => {
 
 /** Apaga tudo do aparelho — usado só nos testes. */
 export const clearAll = async (): Promise<void> => {
-  const database = await db();
-  await Promise.all(['notes', 'attachments', 'meta'].map((store) => database.clear(store)));
+  if (backend === 'idb') {
+    try {
+      const database = await db();
+      await Promise.all(['notes', 'attachments', 'meta'].map((store) => database.clear(store)));
+    } catch {
+      /* no modo seguro abaixo */
+    }
+  }
+  backup = { notes: [], meta: {} };
+  backupAttachments.clear();
+  try {
+    localStorage.removeItem(FALLBACK_KEY);
+  } catch {
+    /* sem localStorage */
+  }
 };
 
-/* ---------------- anexos (imagens) ---------------- */
+/* ------------------------ anexos (imagens) ------------------------ */
 
 export const getAllAttachments = async (): Promise<Attachment[]> => {
-  const database = await openDbSafe();
-  return database.getAll('attachments');
+  if (backend === 'backup') return [...backupAttachments.values()];
+  try {
+    const database = await openDbSafe();
+    return await database.getAll('attachments');
+  } catch {
+    return [...backupAttachments.values()];
+  }
 };
 
 export const getAttachmentsForNote = async (noteId: string): Promise<Attachment[]> => {
-  const database = await openDbSafe();
-  const rows = await database.getAllFromIndex('attachments', 'by-note', noteId);
-  return rows.filter((row) => !row.deleted).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  if (backend === 'backup') {
+    return [...backupAttachments.values()]
+      .filter((row) => row.noteId === noteId && !row.deleted)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  try {
+    const database = await openDbSafe();
+    const rows = await database.getAllFromIndex('attachments', 'by-note', noteId);
+    return rows.filter((row) => !row.deleted).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  } catch {
+    return [...backupAttachments.values()].filter((row) => row.noteId === noteId && !row.deleted);
+  }
 };
 
 export const putAttachment = async (attachment: Attachment): Promise<void> => {
-  const database = await openDbSafe();
-  await database.put('attachments', attachment);
+  if (backend === 'backup') {
+    backupAttachments.set(attachment.id, attachment);
+    return;
+  }
+  try {
+    const database = await openDbSafe();
+    await database.put('attachments', attachment);
+  } catch {
+    backupAttachments.set(attachment.id, attachment);
+  }
 };
 
 export const putAttachments = async (attachments: Attachment[]): Promise<void> => {
   if (!attachments.length) return;
-  await withTx(['attachments'], async (tx) => {
-    const store = tx.objectStore('attachments');
-    await Promise.all(attachments.map((item) => store.put(item)));
-  });
+  if (backend === 'backup') {
+    attachments.forEach((item) => backupAttachments.set(item.id, item));
+    return;
+  }
+  try {
+    await withTx(['attachments'], async (tx) => {
+      const store = tx.objectStore('attachments');
+      await Promise.all(attachments.map((item) => store.put(item)));
+    });
+  } catch {
+    attachments.forEach((item) => backupAttachments.set(item.id, item));
+  }
 };
