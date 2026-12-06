@@ -5,6 +5,7 @@ import CareSheet from '../components/CareSheet';
 import NoteCard from '../components/NoteCard';
 import { noteLabel, type Note, type SyncMeta } from '../lib/types';
 import type { SyncProgress } from '../lib/sync';
+import TrashSheet from '../components/TrashSheet';
 
 interface Props {
   notes: Note[];
@@ -18,6 +19,9 @@ interface Props {
   retryMessage?: string | null;
   onRetryStorage?: () => void;
   onStartFresh?: () => void;
+  /** páginas na lixeira */
+  trashed?: Note[];
+  onRestoreNote?: (id: string) => void;
   cloud: boolean;
   lastResult: string | null;
   onOpen: (id: string) => void;
@@ -37,6 +41,8 @@ export default function HomeScreen({
   retryMessage = null,
   onRetryStorage,
   onStartFresh,
+  trashed = [],
+  onRestoreNote,
   cloud,
   lastResult,
   onOpen,
@@ -46,6 +52,7 @@ export default function HomeScreen({
 }: Props) {
   const [query, setQuery] = useState('');
   const [careOpen, setCareOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
   // a página editada por último, para continuar de onde parou
   const lastEdited = useMemo(
     () =>
@@ -194,6 +201,12 @@ export default function HomeScreen({
         </div>
       )}
 
+      {(trashed.length > 0 || trashOpen) && (
+        <button type="button" className="trash-link" onClick={() => setTrashOpen(true)}>
+          🗑 Lixeira{trashed.length ? ` (${trashed.length})` : ''}
+        </button>
+      )}
+
       <p className="sync-line">
         {!cloud
           ? 'Modo local — configure a nuvem para sincronizar.'
@@ -259,6 +272,15 @@ export default function HomeScreen({
             </>
           )}
         </div>
+      )}
+      {trashOpen && (
+        <TrashSheet
+          notes={trashed}
+          onClose={() => setTrashOpen(false)}
+          onRestore={(id) => {
+            onRestoreNote?.(id);
+          }}
+        />
       )}
       {careOpen && (
         <CareSheet

@@ -1730,3 +1730,67 @@ textarea:focus {
   border-color: #ff9f68;
   color: #ff9f68;
 }
+
+/* ---------- histórico de versões ---------- */
+.history-list {
+  display: grid;
+  gap: 10px;
+  max-height: 46dvh;
+  overflow-y: auto;
+  margin: 8px 0 12px;
+}
+
+.history-item {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper-elevated);
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.history-when {
+  font-size: 0.8rem;
+  color: #8b9aa8;
+  flex: 1;
+}
+
+.history-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.history-preview,
+.history-body {
+  margin: 0;
+  color: #9aa5b1;
+}
+
+.history-body {
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 0.85rem;
+  max-height: 180px;
+  overflow-y: auto;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.trash-link {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  color: #9aa5b1;
+  font-size: 0.8rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
