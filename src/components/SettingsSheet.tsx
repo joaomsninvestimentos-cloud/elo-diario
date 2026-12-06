@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useAuth } from '../lib/auth';
-import { exportAll, importAll } from '../lib/db';
+import { exportAll, importAll, putNotes } from '../lib/db';
+import { autoBackups, lastAutoBackup, daysSinceBackup } from '../lib/backup';
 import type { SyncMeta } from '../lib/types';
 import LockSettingsSection from './LockSettings';
 import CloudSetup from './CloudSetup';
@@ -33,6 +34,7 @@ export default function SettingsSheet({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [diagnoseOpen, setDiagnoseOpen] = useState(false);
+  const [autoMessage, setAutoMessage] = useState<string | null>(null);
 
   if (!open) return null;
 
@@ -56,6 +58,33 @@ export default function SettingsSheet({
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Falha ao restaurar o backup.');
     }
+  };
+
+  const copies = autoBackups();
+  const lastBackup = lastAutoBackup();
+  const age = daysSinceBackup();
+
+  /**
+   * Volta o diário para a última cópia automática.
+   * O que está lá agora vira histórico antes (nada se perde em silêncio).
+   */
+  const restoreAutoBackup = async () => {
+    if (!lastBackup) return;
+    if (
+      !window.confirm(
+        `Voltar o diário para a cópia de ${new Date(lastBackup.savedAt).toLocaleString('pt-BR')}?\n\n` +
+          'As páginas escritas depois disso podem ficar como estavam na cópia. O texto atual continua no Histórico de cada página.',
+      )
+    ) {
+      return;
+    }
+    const { rememberVersion } = await import('../lib/history');
+    const { getAllNotes } = await import('../lib/db');
+    const current = await getAllNotes();
+    current.forEach((note) => rememberVersion(note));
+    await putNotes(lastBackup.notes.map((note) => ({ ...note, dirty: true })));
+    setAutoMessage('Cópia restaurada. Sincronizando com a nuvem…');
+    onReload();
   };
 
   const lastSync = meta?.lastSyncedAt
@@ -119,6 +148,26 @@ export default function SettingsSheet({
             }}
           />
           {message && <p className="form-info small">{message}</p>}
+
+          <h3 style={{ marginTop: 18 }}>Backup automático</h3>
+          <p className="muted small">
+            Feito sozinho, uma vez por dia, ao abrir o app. Ficam as 3 últimas cópias neste
+            aparelho — sem imagens, por causa do espaço.
+          </p>
+          <p className="muted small">
+            {lastBackup
+              ? `Última cópia: ${new Date(lastBackup.savedAt).toLocaleString('pt-BR')} · ${lastBackup.count} página(s)` +
+                (age !== null ? ` · há ${age} dia(s)` : '')
+              : 'Ainda não houve cópia automática neste aparelho.'}
+          </p>
+          {copies.length > 0 && (
+            <div className="row-buttons">
+              <button type="button" className="btn btn-ghost" onClick={restoreAutoBackup}>
+                Voltar a última cópia
+              </button>
+            </div>
+          )}
+          {autoMessage && <p className="form-info small">{autoMessage}</p>}
         </section>
 
         <section className="sheet-section">

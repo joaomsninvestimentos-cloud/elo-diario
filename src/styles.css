@@ -1794,3 +1794,8 @@ textarea:focus {
   text-decoration: underline;
   cursor: pointer;
 }
+
+.backup-warning {
+  margin: 0 0 8px;
+  color: #d9a05b;
+}

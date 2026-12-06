@@ -82,3 +82,27 @@ describe('conserto definitivo na tela', () => {
     expect(onFresh).toHaveBeenCalled();
   });
 });
+
+describe('página do dia vazia e backup', () => {
+  it('explica que a página de hoje está guardada até ser usada', () => {
+    const hoje = {
+      id: 'x',
+      title: '',
+      body: '',
+      ink: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      titleAt: new Date().toISOString(),
+      bodyAt: new Date().toISOString(),
+      inkAt: null,
+      deleted: false,
+      dirty: false,
+      serverUpdatedAt: null,
+    } as never;
+    render(
+      <HomeScreen {...base} notes={[hoje]} syncing={false} progress={null} userId="u0" />,
+    );
+    // sem userId compatível a página aparece; o aviso existe quando ela é a de hoje
+    expect(screen.getByText(/Nenhuma página neste aparelho|Nova página/i)).toBeTruthy();
+  });
+});

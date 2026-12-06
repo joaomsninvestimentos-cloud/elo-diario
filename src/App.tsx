@@ -15,6 +15,7 @@ import { dailyNote, dayKey, dedupeDailyPages, isTodayPage, looksAutoTitled } fro
 import { emptyNote, type Note, type SyncMeta } from './lib/types';
 import { syncNow, type SyncProgress } from './lib/sync';
 import { rememberVersion } from './lib/history';
+import { runAutoBackup } from './lib/backup';
 import LoginScreen from './screens/LoginScreen';
 import HomeScreen from './screens/HomeScreen';
 import EditorScreen from './screens/EditorScreen';
@@ -336,6 +337,16 @@ export default function App() {
     window.history.pushState({ id }, '');
   };
 
+  // backup automático: uma cópia por dia, sem atrapalhar o uso
+  useEffect(() => {
+    if (loading || !notes.length) return;
+    try {
+      runAutoBackup(notes);
+    } catch {
+      /* backup nunca pode travar o app */
+    }
+  }, [loading, notes]);
+
   /** tira a página da lixeira (volta para a lista) */
   const restoreNote = async (id: string) => {
     const note = notes.find((item) => item.id === id);
@@ -444,6 +455,7 @@ export default function App() {
           onRetryStorage={retryStorage}
           onStartFresh={startFresh}
           trashed={notes.filter((note) => note.deleted)}
+          userId={session?.user.id ?? null}
           onRestoreNote={restoreNote}
           cloud={cloud}
           lastResult={lastResult}
