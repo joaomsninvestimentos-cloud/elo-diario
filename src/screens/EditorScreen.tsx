@@ -11,7 +11,7 @@ import {
   scrollToOffsetReliable,
   resumeAtOffset,
   setCaretAtOffset,
-  wrapSelection,
+  toggleSelectionFormat,
 } from '../lib/htmlMarkup';
 import InkCanvas from '../components/InkCanvas';
 import {
@@ -296,7 +296,7 @@ export default function EditorScreen({
   const format = (action: FormatAction) => {
     const editor = bodyRef.current;
     if (!editor) return;
-    const changed = wrapSelection(action, highlightColor);
+    const changed = toggleSelectionFormat(action, highlightColor);
     if (!changed) {
       editor.focus();
       return;

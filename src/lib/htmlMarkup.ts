@@ -103,6 +103,98 @@ export const htmlToMarkup = (html: string): string => {
     .trimEnd();
 };
 
+/** o elemento já está "envelopado" pela tag? (para poder desfazer) */
+const sameTagAncestor = (node: Node | null, root: HTMLElement, tag: string): HTMLElement | null => {
+  let current: Node | null = node;
+  while (current && current !== root) {
+    if (current.nodeType === Node.ELEMENT_NODE && (current as HTMLElement).tagName.toLowerCase() === tag) {
+      return current as HTMLElement;
+    }
+    current = current.parentNode;
+  }
+  return null;
+};
+
+const unwrap = (element: HTMLElement) => {
+  const parent = element.parentNode;
+  if (!parent) return;
+  while (element.firstChild) parent.insertBefore(element.firstChild, element);
+  parent.removeChild(element);
+  (parent as Element).normalize?.();
+};
+
+const selectContents = (element: HTMLElement) => {
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  selection.removeAllRanges();
+  selection.addRange(range);
+};
+
+/**
+ * Aplica **ou desfaz** negrito/itálico/sublinhado/marcador na seleção.
+ *
+ * Antes só aplicava: tocar de novo no ▮ deixava o texto marcado para sempre.
+ * Agora, se o trecho já tem a formatação, o toque **remove**.
+ */
+export const toggleSelectionFormat = (
+  mark: 'bold' | 'italic' | 'underline' | 'highlight',
+  highlightColor: HighlightColor = DEFAULT_HIGHLIGHT,
+): boolean => {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return false;
+  const range = selection.getRangeAt(0);
+  if (range.collapsed) return false;
+
+  const tag =
+    mark === 'bold'
+      ? 'strong'
+      : mark === 'italic'
+        ? 'em'
+        : mark === 'underline'
+          ? 'u'
+          : 'mark';
+
+  // 1) o trecho selecionado está TODO dentro da mesma tag? então é remoção
+  const startAncestor = sameTagAncestor(range.startContainer, range.commonAncestorContainer.parentElement ?? document.body, tag);
+  if (startAncestor) {
+    const endAncestor = sameTagAncestor(range.endContainer, document.body, tag);
+    if (endAncestor && startAncestor.contains(range.endContainer)) {
+      // guarda a posição aproximada antes de desmanchar
+      unwrap(startAncestor);
+      selection.removeAllRanges();
+      const after = document.createRange();
+      after.selectNodeContents(range.commonAncestorContainer);
+      selection.addRange(after);
+      return true;
+    }
+  }
+
+  // 2) a própria seleção inclui as marcações por dentro (ex.: selecionou "==texto==")
+  const text = range.toString();
+  if (/^==\{[a-z]+\}.*==$/s.test(text) || /^==.*==$/s.test(text)) {
+    if (mark === 'highlight') {
+      const inner = text.replace(/^==(\{[a-z]+\})?/, '').replace(/==$/, '');
+      range.deleteContents();
+      range.insertNode(document.createTextNode(inner));
+      return true;
+    }
+  }
+
+  // 3) aplicar
+  const element = document.createElement(tag);
+  if (tag === 'mark') element.setAttribute('data-hl', highlightColor);
+  try {
+    element.appendChild(range.extractContents());
+    range.insertNode(element);
+    selectContents(element);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /** aplica negrito/itálico/marcador na seleção do editor visual */
 export const wrapSelection = (
   mark: 'bold' | 'italic' | 'underline' | 'highlight',
