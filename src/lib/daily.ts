@@ -167,6 +167,12 @@ export const dedupeDailyPages = (
 
   for (const [canonicalId, group] of groups) {
     if (group.length < 2) continue;
+    /**
+     * Só age quando uma das páginas é a do PRÓPRIO APP (id derivado da data).
+     * Várias páginas datadas escritas à mão — porque a pessoa gosta de datar
+     * o que escreve — não são juntadas nem apagadas por aqui.
+     */
+    if (!group.some((note) => note.id === canonicalId)) continue;
     const sorted = [...group].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     // fica com a página canônica (ou a que já existe na nuvem), para não
     // apagar no servidor o que os outros aparelhos estão usando
