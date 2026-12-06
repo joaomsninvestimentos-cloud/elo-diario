@@ -26,7 +26,7 @@ describe('formatação no editor visual', () => {
     );
     const editor = screen.getByLabelText('Texto da página');
     expect(editor.innerHTML).toContain('<strong>forte</strong>');
-    expect(editor.innerHTML).toContain('<mark>marcado</mark>');
+    expect(editor.innerHTML).toContain('<mark data-hl="amarelo">marcado</mark>');
     expect(editor.textContent).not.toContain('**');
   });
 

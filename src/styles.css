@@ -1310,8 +1310,9 @@ textarea:focus {
 }
 
 .body-editor strong {
+  /* o texto do diário já é escuro sobre papel marrom: aqui basta engrossar.
+     Fixar #101820 deixava o negrito com um preto "sujo" sobre o marrom. */
   font-weight: 700;
-  color: #101820;
 }
 
 .body-editor em {
@@ -1329,10 +1330,104 @@ textarea:focus {
 }
 
 .body-editor mark {
-  background: #ffe58a;
-  color: #1f2933;
   border-radius: 3px;
   padding: 0 2px;
+  color: inherit;
+}
+
+/* as cores do destaque vêm do autor; o texto continua legível nos dois temas */
+.body-editor mark[data-hl='amarelo'] {
+  background: #ffe08a;
+  color: #2b2a24;
+}
+.body-editor mark[data-hl='verde'] {
+  background: #cdebc4;
+  color: #22301f;
+}
+.body-editor mark[data-hl='azul'] {
+  background: #cfe3f7;
+  color: #1e2c3a;
+}
+.body-editor mark[data-hl='rosa'] {
+  background: #f8d3de;
+  color: #3a1f28;
+}
+.body-editor mark[data-hl='laranja'] {
+  background: #ffd7b8;
+  color: #3a2a1c;
+}
+
+/* no papel escuro o destaque fica mais fundo, para não "brilhar" */
+@media (prefers-color-scheme: dark) {
+  .body-editor mark[data-hl='amarelo'] {
+    background: #6b5a1f;
+    color: #f6efdd;
+  }
+  .body-editor mark[data-hl='verde'] {
+    background: #2f4a2c;
+    color: #eef6ea;
+  }
+  .body-editor mark[data-hl='azul'] {
+    background: #27415c;
+    color: #eaf2fb;
+  }
+  .body-editor mark[data-hl='rosa'] {
+    background: #4d2a36;
+    color: #fbeef2;
+  }
+  .body-editor mark[data-hl='laranja'] {
+    background: #57402c;
+    color: #fdf1e6;
+  }
+}
+
+.format-button {
+  position: relative;
+}
+
+.format-color-dot {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+}
+
+.color-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 2px 2px;
+}
+
+.color-bar-label {
+  font-size: 0.75rem;
+  color: var(--ink-faint);
+}
+
+.color-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.color-dot.chosen {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--paper) inset;
+}
+
+.color-bar-close {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  color: var(--ink-faint);
+  font-size: 1.1rem;
+  cursor: pointer;
 }
 
 .body-editor div {
