@@ -6,6 +6,8 @@ import NoteCard from '../components/NoteCard';
 import { noteLabel, type Note, type SyncMeta } from '../lib/types';
 import type { SyncProgress } from '../lib/sync';
 import TrashSheet from '../components/TrashSheet';
+import { daysSinceBackup, lastAutoBackup } from '../lib/backup';
+import { isTodayPage } from '../lib/daily';
 
 interface Props {
   notes: Note[];
@@ -22,6 +24,8 @@ interface Props {
   /** páginas na lixeira */
   trashed?: Note[];
   onRestoreNote?: (id: string) => void;
+  /** id do usuário logado (usado para saber qual é a página do dia) */
+  userId?: string | null;
   cloud: boolean;
   lastResult: string | null;
   onOpen: (id: string) => void;
@@ -43,6 +47,7 @@ export default function HomeScreen({
   onStartFresh,
   trashed = [],
   onRestoreNote,
+  userId = null,
   cloud,
   lastResult,
   onOpen,
@@ -53,6 +58,9 @@ export default function HomeScreen({
   const [query, setQuery] = useState('');
   const [careOpen, setCareOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
+  const backupAge = daysSinceBackup();
+  const backup = lastAutoBackup();
+  const backupStale = !notes.length ? false : backupAge === null || backupAge >= 3;
   // a página editada por último, para continuar de onde parou
   const lastEdited = useMemo(
     () =>
@@ -65,15 +73,30 @@ export default function HomeScreen({
   const searchable = (note: Note) =>
     stripMarkup(`${note.title} ${note.body}`).toLowerCase().includes(query.trim().toLowerCase());
 
+  /**
+   * A página do dia é criada sozinha. Enquanto estiver vazia (sem texto,
+   * sem desenho, sem imagem), ela não ocupa espaço na lista — mas continua
+   * existindo e é aberta pelo botão "Nova página".
+   */
+  const isEmptyDaily = (note: Note) =>
+    Boolean(userId && isTodayPage(note, userId)) &&
+    !note.body.trim() &&
+    !note.title.trim() &&
+    note.ink.length === 0;
+
   const { today, older } = useMemo(() => {
-    const visible = notes.filter(searchable).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const visible = notes
+      .filter((note) => !isEmptyDaily(note))
+      .filter(searchable)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
     return {
       today: visible.filter((note) => new Date(note.updatedAt) >= todayStart),
       older: visible.filter((note) => new Date(note.updatedAt) < todayStart),
     };
-  }, [notes, query]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notes, query, userId]);
 
   const pending = notes.filter((note) => note.dirty).length;
 
@@ -205,6 +228,14 @@ export default function HomeScreen({
         <button type="button" className="trash-link" onClick={() => setTrashOpen(true)}>
           🗑 Lixeira{trashed.length ? ` (${trashed.length})` : ''}
         </button>
+      )}
+
+      {backupStale && (
+        <p className="backup-warning small">
+          {backup
+            ? `Último backup automático: há ${backupAge} dia(s). Abra o app em outro aparelho ou faça um backup em Ajustes.`
+            : 'Ainda não há backup automático neste aparelho. Ele é feito sozinho uma vez por dia, ao abrir o app.'}
+        </p>
       )}
 
       <p className="sync-line">
