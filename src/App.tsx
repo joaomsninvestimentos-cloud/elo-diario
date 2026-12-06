@@ -230,7 +230,7 @@ export default function App() {
     else setLastResult('Tudo sincronizado');
   }, [session, cloud, refresh]);
 
-  // sincroniza ao abrir, ao voltar o foco e a cada 60s enquanto o app estiver visível
+  // sincroniza ao abrir, ao voltar o foco e a cada 30s enquanto o app estiver visível
   useEffect(() => {
     if (!session || !cloud) return;
     runSync();
@@ -239,12 +239,14 @@ export default function App() {
     };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', runSync);
+    window.addEventListener('focus', runSync);
     syncTimer.current = window.setInterval(() => {
       if (document.visibilityState === 'visible') runSync();
-    }, 60_000);
+    }, 30_000);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', runSync);
+      window.removeEventListener('focus', runSync);
       if (syncTimer.current) window.clearInterval(syncTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
