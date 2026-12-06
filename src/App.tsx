@@ -14,6 +14,7 @@ import {
 import { dailyNote, dayKey, dedupeDailyPages, isTodayPage, looksAutoTitled } from './lib/daily';
 import { emptyNote, type Note, type SyncMeta } from './lib/types';
 import { syncNow, type SyncProgress } from './lib/sync';
+import { rememberVersion } from './lib/history';
 import LoginScreen from './screens/LoginScreen';
 import HomeScreen from './screens/HomeScreen';
 import EditorScreen from './screens/EditorScreen';
@@ -46,6 +47,9 @@ export default function App() {
   /** a primeira sincronização já rodou? (evita criar página repetida) */
   const firstSyncRef = useRef(false);
   const progressTimer = useRef<number | null>(null);
+  /** espelho das notas para ler a versão atual dentro de callbacks estáveis */
+  const notesRef = useRef<Note[]>([]);
+  notesRef.current = notes;
 
   /**
    * Relê o banco local. Uma leitura que começou antes de uma gravação mais nova
@@ -254,6 +258,11 @@ export default function App() {
 
   const saveNote = useCallback(
     async (note: Note) => {
+      // a versão que está no aparelho vira histórico antes de ser substituída
+      const previous = notesRef.current.find((item) => item.id === note.id);
+      if (previous && (previous.body !== note.body || previous.title !== note.title)) {
+        rememberVersion(previous);
+      }
       revision.current += 1;
       await putNote({ ...note, dirty: true });
       setNotes((prev) => {
@@ -327,9 +336,21 @@ export default function App() {
     window.history.pushState({ id }, '');
   };
 
+  /** tira a página da lixeira (volta para a lista) */
+  const restoreNote = async (id: string) => {
+    const note = notes.find((item) => item.id === id);
+    if (!note) return;
+    const now = new Date().toISOString();
+    revision.current += 1;
+    await putNote({ ...note, deleted: false, dirty: true, updatedAt: now });
+    await refresh();
+    setLastResult('Página restaurada da lixeira');
+  };
+
   const deleteNote = async (id: string) => {
     const note = notes.find((item) => item.id === id);
     if (!note) return;
+    rememberVersion(note);
     const now = new Date().toISOString();
     // apagar a página do dia não a recria ao reabrir o app
     if (looksAutoTitled(note)) localStorage.setItem('elo:daily-skipped', dayKey());
@@ -401,6 +422,14 @@ export default function App() {
             if (cloud) runSync();
           }}
           onDelete={deleteNote}
+          onRestoreVersion={(title, body) => {
+            const now = new Date().toISOString();
+            const current = notesRef.current.find((item) => item.id === activeNote.id);
+            if (!current) return;
+            rememberVersion(current);
+            void saveNote({ ...current, title, body, titleAt: now, bodyAt: now, updatedAt: now });
+            setLastResult('Versão anterior restaurada');
+          }}
         />
       ) : (
         <HomeScreen
@@ -414,6 +443,8 @@ export default function App() {
           retryMessage={retryMessage}
           onRetryStorage={retryStorage}
           onStartFresh={startFresh}
+          trashed={notes.filter((note) => note.deleted)}
+          onRestoreNote={restoreNote}
           cloud={cloud}
           lastResult={lastResult}
           onOpen={openNote}

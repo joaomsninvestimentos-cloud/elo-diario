@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Clock from '../components/Clock';
 import ImageAttachments from '../components/ImageAttachments';
+import HistorySheet from '../components/HistorySheet';
 import { BUTTONS, type FormatAction } from '../lib/formatting';
 import {
   caretOffset,
@@ -35,13 +36,23 @@ interface Props {
   onDelete: (id: string) => void;
   /** grava e envia para a nuvem agora */
   onSaveNow?: (note: Note) => Promise<void>;
+  /** devolve o texto de uma versão anterior */
+  onRestoreVersion?: (title: string, body: string) => void;
 }
 
 type Tab = 'text' | 'ink';
 
-export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow }: Props) {
+export default function EditorScreen({
+  note,
+  onSave,
+  onBack,
+  onDelete,
+  onSaveNow,
+  onRestoreVersion,
+}: Props) {
   const [draft, setDraft] = useState<Note>(note);
   const [tab, setTab] = useState<Tab>('text');
+  const [historyOpen, setHistoryOpen] = useState(false);
   // a caneta capacitiva chega como "touch"; travar o dedo por padrão deixava a tela sem resposta
   const [penOnly, setPenOnly] = useState(false);
   const [color, setColor] = useState(PEN_COLORS[0]);
@@ -506,11 +517,27 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
           {savingNow ? 'Salvando…' : 'Salvar'}
         </button>
         <Clock className="clock clock-editor" />
+        {onRestoreVersion && (
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => setHistoryOpen(true)}
+            aria-label="Histórico desta página"
+            title="Histórico desta página"
+          >
+            🕘
+          </button>
+        )}
         <button
           type="button"
           className="icon-button"
           onClick={() => {
-            if (window.confirm('Mover esta página para a lixeira?')) onDelete(draft.id);
+            if (
+              window.confirm(
+                'Mover esta página para a lixeira?\n\nEla não se perde: fica na Lixeira (na tela inicial) e pode ser restaurada. As versões anteriores do texto também ficam no Histórico.',
+              )
+            )
+              onDelete(draft.id);
           }}
           aria-label="Excluir"
         >
@@ -762,6 +789,24 @@ export default function EditorScreen({ note, onSave, onBack, onDelete, onSaveNow
             Salvar desenho como imagem
           </button>
         </div>
+      )}
+      {historyOpen && onRestoreVersion && (
+        <HistorySheet
+          note={draft}
+          onClose={() => setHistoryOpen(false)}
+          onRestore={(entry) => {
+            onRestoreVersion(entry.title, entry.body);
+            setDraft((current) => ({
+              ...current,
+              title: entry.title,
+              body: entry.body,
+              titleAt: new Date().toISOString(),
+              bodyAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            }));
+            setHistoryOpen(false);
+          }}
+        />
       )}
     </div>
   );
