@@ -12,8 +12,30 @@ describe('editor visual — texto formatado de verdade', () => {
     expect(markupToHtml('isso é _importante_')).toContain('<em>importante</em>');
   });
 
-  it('mostra marcador como <mark> (amarelo)', () => {
-    expect(markupToHtml('trecho ==destacado== aqui')).toContain('<mark>destacado</mark>');
+  it('mostra marcador como <mark> amarelo (formato antigo, sem cor)', () => {
+    expect(markupToHtml('trecho ==destacado== aqui')).toContain(
+      '<mark data-hl="amarelo">destacado</mark>',
+    );
+  });
+
+  it('respeita a cor escolhida no destaque', () => {
+    const html = markupToHtml('trecho =={verde}destacado== aqui');
+    expect(html).toContain('<mark data-hl="verde">destacado</mark>');
+  });
+
+  it('cor desconhecida cai no amarelo (não quebra texto antigo)', () => {
+    expect(markupToHtml('=={roxo}texto==')).toContain('<mark data-hl="amarelo">texto</mark>');
+  });
+
+  it('guarda a cor ao voltar do editor para o texto', () => {
+    const html = markupToHtml('=={azul}azulado==');
+    expect(htmlToMarkup(html)).toBe('=={azul}azulado==');
+  });
+
+  it('texto antigo sem cor continua igual ao voltar (sem inventar marcação)', () => {
+    const html = markupToHtml('==marca==');
+    expect(htmlToMarkup(html)).toBe('=={amarelo}marca==');
+    expect(markupToHtml(htmlToMarkup(html))).toContain('data-hl="amarelo"');
   });
 
   it('mostra lista com bolinha', () => {
@@ -21,8 +43,8 @@ describe('editor visual — texto formatado de verdade', () => {
   });
 
   it('volta do editor para marcação (ida e volta estável)', () => {
-    const html = markupToHtml('**forte** e _leve_ e ==marca==');
-    expect(htmlToMarkup(html)).toBe('**forte** e _leve_ e ==marca==');
+    const html = markupToHtml('**forte** e _leve_ e =={amarelo}marca==');
+    expect(htmlToMarkup(html)).toBe('**forte** e _leve_ e =={amarelo}marca==');
   });
 
   it('preserva parágrafos', () => {
@@ -76,5 +98,25 @@ describe('rolagem no celular (container que rola não é o próprio editor)', ()
     const ok = scrollToOffset(editor, 20);
     expect(ok).toBe(true);
     expect(wrap.scrollTop).toBeGreaterThan(0);
+  });
+});
+
+describe('destaques coloridos (e o negrito no papel escuro)', () => {
+  it('cada cor sobrevive à ida e volta pelo editor', () => {
+    for (const color of ['amarelo', 'verde', 'azul', 'rosa', 'laranja']) {
+      const html = markupToHtml(`=={${color}}trecho==`);
+      expect(html).toContain(`data-hl="${color}"`);
+      expect(htmlToMarkup(html)).toBe(`=={${color}}trecho==`);
+    }
+  });
+
+  it('destaque e itálico convivem no mesmo trecho', () => {
+    const html = markupToHtml('=={verde}_importante_==');
+    expect(html).toContain('<mark data-hl="verde">');
+    expect(html).toContain('<em>importante</em>');
+  });
+
+  it('texto antigo com ==marca== continua legível (vira amarelo)', () => {
+    expect(markupToHtml('==marca==')).toContain('data-hl="amarelo"');
   });
 });

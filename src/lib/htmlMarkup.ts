@@ -6,6 +6,8 @@
  * O editor mostra isso como texto formatado de verdade.
  */
 
+import { colorOfMark, DEFAULT_HIGHLIGHT, type HighlightColor } from './highlight';
+
 const escapeHtml = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -18,7 +20,12 @@ export const markupToHtml = (raw: string): string => {
       let out = escapeHtml(line);
       out = out.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
       out = out.replace(/__(.+?)__/g, '<u>$1</u>');
-      out = out.replace(/==(.+?)==/g, '<mark>$1</mark>');
+      // com cor: =={verde}texto==   ·   sem cor (versões antigas): ==texto==
+      out = out.replace(/==\{([a-z]+)\}(.+?)==/g, (_all, color, text) => {
+        const safe = /^(amarelo|verde|azul|rosa|laranja)$/.test(color) ? color : 'amarelo';
+        return `<mark data-hl="${safe}">${text}</mark>`;
+      });
+      out = out.replace(/==(.+?)==/g, '<mark data-hl="amarelo">$1</mark>');
       out = out.replace(/(^|[^_\w])_(.+?)_(?=[^_\w]|$)/g, '$1<em>$2</em>');
       if (out.startsWith('- ')) {
         return `<div data-bullet="1" style="padding-left:1.2em;text-indent:-1.2em">• ${out.slice(2)}</div>`;
@@ -41,6 +48,7 @@ export const htmlToMarkup = (html: string): string => {
     italic: boolean,
     mark: boolean,
     underline = false,
+    markColor: HighlightColor = DEFAULT_HIGHLIGHT,
   ) => {
     if (node.nodeType === Node.TEXT_NODE) {
       // o marcador de rolagem não é conteúdo: nunca deve ser salvo
@@ -51,7 +59,7 @@ export const htmlToMarkup = (html: string): string => {
       if (bold) text = `**${text}**`;
       if (italic) text = `_${text}_`;
       if (underline) text = `__${text}__`;
-      if (mark) text = `==${text}==`;
+      if (mark) text = `=={${markColor}}${text}==`;
       out.push(text);
       return;
     }
@@ -72,6 +80,7 @@ export const htmlToMarkup = (html: string): string => {
     const isBold = bold || tag === 'b' || tag === 'strong';
     const isItalic = italic || tag === 'i' || tag === 'em';
     const isMark = mark || tag === 'mark';
+    const color = tag === 'mark' ? colorOfMark(element) : markColor;
     const isUnderline = underline || tag === 'u';
     const isBullet = element.classList.contains('bullet');
 
@@ -80,7 +89,9 @@ export const htmlToMarkup = (html: string): string => {
       return;
     }
 
-    element.childNodes.forEach((child) => walk(child, isBold, isItalic, isMark, isUnderline));
+    element.childNodes.forEach((child) =>
+      walk(child, isBold, isItalic, isMark, isUnderline, color),
+    );
   };
 
   doc.body.childNodes.forEach((child) => walk(child, false, false, false));
@@ -93,7 +104,10 @@ export const htmlToMarkup = (html: string): string => {
 };
 
 /** aplica negrito/itálico/marcador na seleção do editor visual */
-export const wrapSelection = (mark: 'bold' | 'italic' | 'underline' | 'highlight'): boolean => {
+export const wrapSelection = (
+  mark: 'bold' | 'italic' | 'underline' | 'highlight',
+  highlightColor: HighlightColor = DEFAULT_HIGHLIGHT,
+): boolean => {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0) return false;
   const range = selection.getRangeAt(0);
@@ -108,6 +122,7 @@ export const wrapSelection = (mark: 'bold' | 'italic' | 'underline' | 'highlight
           ? 'u'
           : 'mark';
   const element = document.createElement(tag);
+  if (tag === 'mark') element.setAttribute('data-hl', highlightColor);
 
   try {
     element.appendChild(range.extractContents());

@@ -14,6 +14,14 @@ import {
   wrapSelection,
 } from '../lib/htmlMarkup';
 import InkCanvas from '../components/InkCanvas';
+import {
+  HIGHLIGHT_LABEL,
+  HIGHLIGHT_NAMES,
+  HIGHLIGHT_SWATCH,
+  loadHighlightColor,
+  saveHighlightColor,
+  type HighlightColor,
+} from '../lib/highlight';
 import type { Note, Stroke } from '../lib/types';
 import {
   clearBookmark,
@@ -53,6 +61,8 @@ export default function EditorScreen({
   const [draft, setDraft] = useState<Note>(note);
   const [tab, setTab] = useState<Tab>('text');
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [highlightColor, setHighlightColor] = useState<HighlightColor>(() => loadHighlightColor());
+  const [colorsOpen, setColorsOpen] = useState(false);
   // a caneta capacitiva chega como "touch"; travar o dedo por padrão deixava a tela sem resposta
   const [penOnly, setPenOnly] = useState(false);
   const [color, setColor] = useState(PEN_COLORS[0]);
@@ -286,7 +296,7 @@ export default function EditorScreen({
   const format = (action: FormatAction) => {
     const editor = bodyRef.current;
     if (!editor) return;
-    const changed = wrapSelection(action);
+    const changed = wrapSelection(action, highlightColor);
     if (!changed) {
       editor.focus();
       return;
@@ -673,13 +683,57 @@ export default function EditorScreen({
                 title={button.title}
                 aria-label={button.title}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => format(button.action)}
+                onClick={() => {
+                  if (button.action === 'highlight') {
+                    format('highlight');
+                    setColorsOpen(true);
+                  } else {
+                    format(button.action);
+                  }
+                }}
               >
                 {button.label}
+                {button.action === 'highlight' && (
+                  <span
+                    className="format-color-dot"
+                    style={{ background: HIGHLIGHT_SWATCH[highlightColor] }}
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             ))}
             <span className="format-hint">selecione o texto e toque</span>
           </div>
+
+          {colorsOpen && (
+            <div className="color-bar" role="group" aria-label="Cor do destaque">
+              <span className="color-bar-label">Cor do destaque:</span>
+              {HIGHLIGHT_NAMES.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  className={color === highlightColor ? 'color-dot chosen' : 'color-dot'}
+                  style={{ background: HIGHLIGHT_SWATCH[color] }}
+                  title={HIGHLIGHT_LABEL[color]}
+                  aria-label={`Destaque ${HIGHLIGHT_LABEL[color]}`}
+                  aria-pressed={color === highlightColor}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    setHighlightColor(color);
+                    saveHighlightColor(color);
+                  }}
+                />
+              ))}
+              <button
+                type="button"
+                className="color-bar-close"
+                onClick={() => setColorsOpen(false)}
+                aria-label="Fechar cores"
+              >
+                ×
+              </button>
+            </div>
+          )}
           <div className="resume-banner">
             <button type="button" className="resume-button" onClick={goToTop}>
               ↑ Começo
