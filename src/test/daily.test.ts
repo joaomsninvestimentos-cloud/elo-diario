@@ -82,8 +82,11 @@ describe('dedupeDailyPages (repara as duplicatas já criadas)', () => {
   });
 
   it('junta o texto de todas as cópias na página canônica', () => {
+    // a canônica é a do app (id derivado da data); as outras são as cópias
+    // criadas por versões antigas, que não tinham id determinístico
+    const canonical = dailyNoteId(USER, dayKey(new Date(2026, 10, 30, 12)));
     const notes = [
-      base('a', 'primeira parte', '2026-11-30T09:00:00.000Z'),
+      base(canonical, 'primeira parte', '2026-11-30T09:00:00.000Z'),
       base('b', 'segunda parte', '2026-11-30T10:00:00.000Z'),
       base('c', '', '2026-11-30T11:00:00.000Z'),
     ];
