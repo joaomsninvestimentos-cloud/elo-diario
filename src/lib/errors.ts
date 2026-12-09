@@ -38,5 +38,8 @@ export const friendlySyncError = (error: unknown): string => {
   if (/failed to fetch|network|load failed/i.test(raw)) {
     return 'Sem conexão com a nuvem. Verifique a internet e tente de novo.';
   }
+  if (/52[0-9]|50[0-9]|service unavailable|bad gateway|paused|inactive/i.test(raw)) {
+    return 'A nuvem do diário parece pausada ou fora do ar. Abra dashboard.supabase.com, reative o projeto e sincronize de novo. Suas páginas continuam neste aparelho.';
+  }
   return raw;
 };

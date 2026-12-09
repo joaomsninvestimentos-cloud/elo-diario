@@ -43,3 +43,15 @@ describe('friendlySyncError', () => {
     expect(friendlySyncError({ message: 'algo estranho' })).toBe('algo estranho');
   });
 });
+
+describe('quando o projeto do Supabase está pausado', () => {
+  it('explica em português e tranquiliza sobre os dados do aparelho', () => {
+    const message = friendlySyncError({ message: 'Service Unavailable', code: '503' });
+    expect(message).toContain('pausada ou fora do ar');
+    expect(message).toContain('continuam neste aparelho');
+  });
+
+  it('não confunde erro de rede comum com projeto pausado', () => {
+    expect(friendlySyncError({ message: 'Failed to fetch' })).toContain('Sem conexão');
+  });
+});
