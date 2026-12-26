@@ -46,6 +46,8 @@ export interface Note {
   bodyAt: string;
   inkAt: string | null;
   deleted: boolean;
+  /** horário da última ação de apagar/restaurar (independente do conteúdo) */
+  deletedStateAt?: string | null;
   /** precisa ser enviado para a nuvem */
   dirty: boolean;
   /** última versão conhecida vinda do servidor (ISO) */
@@ -90,6 +92,8 @@ export const emptyNote = (title = ''): Note => {
     bodyAt: now,
     inkAt: null,
     deleted: false,
+    // criar/editar conteúdo não é uma ação de lixeira
+    deletedStateAt: null,
     dirty: true,
     serverUpdatedAt: null,
   };

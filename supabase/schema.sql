@@ -13,8 +13,16 @@ create table if not exists public.notes (
   title_at timestamptz not null default now(),
   body_at timestamptz not null default now(),
   ink_at timestamptz,
-  deleted boolean not null default false
+  deleted boolean not null default false,
+  deleted_state_at timestamptz not null default now()
 );
+
+-- Migração idempotente: versões antigas continuam atualizando o conteúdo, mas
+-- não conseguem reverter uma ação de lixeira mais nova sem enviar este carimbo.
+alter table public.notes add column if not exists deleted_state_at timestamptz;
+update public.notes set deleted_state_at = updated_at where deleted_state_at is null;
+alter table public.notes alter column deleted_state_at set default now();
+alter table public.notes alter column deleted_state_at set not null;
 
 create index if not exists notes_user_updated_idx
   on public.notes (user_id, updated_at desc);
@@ -69,6 +77,33 @@ grant execute on function auth.uid() to authenticated;
 -- Verificação rápida (deve retornar 0 linhas antes do primeiro uso):
 -- select count(*) from public.notes;
 
+
+-- Impede um cliente antigo (que não envia deleted_state_at) de desfazer
+-- silenciosamente uma exclusão/restauração mais nova. Novos clientes sempre
+-- enviam o carimbo próprio junto com a mudança de deleted.
+create or replace function public.guard_note_deleted_state()
+returns trigger
+language plpgsql
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.deleted_state_at := coalesce(new.deleted_state_at, new.updated_at, now());
+  elsif new.deleted is distinct from old.deleted
+        and (new.deleted_state_at is null or new.deleted_state_at <= old.deleted_state_at) then
+    new.deleted := old.deleted;
+    new.deleted_state_at := old.deleted_state_at;
+  end if;
+  if new.deleted_state_at is null then
+    new.deleted_state_at := coalesce(old.deleted_state_at, new.updated_at, now());
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists notes_guard_deleted_state on public.notes;
+create trigger notes_guard_deleted_state
+before insert or update on public.notes
+for each row execute function public.guard_note_deleted_state();
 
 -- ---------------------------------------------------------------------------
 -- Imagens anexadas às páginas

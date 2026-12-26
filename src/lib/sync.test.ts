@@ -98,12 +98,32 @@ describe('mergeNotes', () => {
     expect(merged.body).toBe('corpo remoto novo');
   });
 
-  it('propaga exclusão para os outros aparelhos', () => {
-    const local = base({ deleted: true, dirty: true });
-    const remote = base();
-    const merged = mergeNotes(local, remote);
-    expect(merged.deleted).toBe(true);
-    expect(merged.dirty).toBe(true);
+  it('a última ação da lixeira vence nas duas ordens de mesclagem', () => {
+    const restoredLater = base({ deleted: false, deletedStateAt: '2026-01-03T10:00:00.000Z', dirty: true });
+    const deletedEarlier = base({ deleted: true, deletedStateAt: '2026-01-02T10:00:00.000Z' });
+    expect(mergeNotes(restoredLater, deletedEarlier).deleted).toBe(false);
+    expect(mergeNotes(deletedEarlier, restoredLater).deleted).toBe(false);
+
+    const deletedLater = base({ deleted: true, deletedStateAt: '2026-01-04T10:00:00.000Z', dirty: true });
+    expect(mergeNotes(restoredLater, deletedLater).deleted).toBe(true);
+    expect(mergeNotes(deletedLater, restoredLater).deleted).toBe(true);
+  });
+
+  it('cliente antigo sem carimbo não desfaz o estado mais novo da nuvem', () => {
+    const oldClient = base({ deleted: false, deletedStateAt: undefined, serverUpdatedAt: '2026-01-01T10:00:00.000Z' });
+    const cloud = base({ deleted: true, deletedStateAt: '2026-01-02T10:00:00.000Z' });
+    expect(mergeNotes(oldClient, cloud).deleted).toBe(true);
+    const staleLocalTrash = base({
+      deleted: true,
+      deletedStateAt: undefined,
+      serverUpdatedAt: '2026-01-02T10:00:00.000Z',
+    });
+    const cloudRestored = base({
+      deleted: false,
+      deletedStateAt: '2026-01-02T10:00:00.000Z',
+      serverUpdatedAt: '2026-01-03T10:00:00.000Z',
+    });
+    expect(mergeNotes(staleLocalTrash, cloudRestored).deleted).toBe(false);
   });
 });
 
@@ -155,6 +175,8 @@ describe('carimbos de tempo vazios (erro vindo do Postgres)', () => {
     expect(row.title_at).not.toBe('');
     expect(row.body_at).not.toBe('');
     expect(row.ink_at).toBeNull();
+    expect(row.deleted_state_at).not.toBe('');
     expect(new Date(row.created_at).getTime()).not.toBeNaN();
+    expect(Date.parse(row.updated_at)).toBeGreaterThanOrEqual(Date.parse(row.body_at));
   });
 });

@@ -55,6 +55,21 @@ describe('aparelho novo não apaga o texto que está na nuvem', () => {
     expect(plan.push.map((note) => note.id)).toEqual(['so-daqui']);
   });
 
+  it('a restauração mais nova entra no plano de envio para a nuvem', () => {
+    const local = mk({ deleted: false, deletedStateAt: '2026-12-06T12:00:00.000Z', dirty: true });
+    const remote = mk({ deleted: true, deletedStateAt: '2026-12-06T11:00:00.000Z' });
+    const merged = mergeNotes(local, remote);
+    const plan = planPushDetailed([local], [merged], new Set([local.id]));
+    expect(merged.deleted).toBe(false);
+    expect(plan.push.map((note) => note.deleted)).toEqual([false]);
+  });
+
+  it('envia edição local pendente de página conhecida que não mudou na nuvem', () => {
+    const local = mk({ body: 'edição offline', dirty: true });
+    const plan = planPushDetailed([local], [], new Set([local.id]));
+    expect(plan.push.map((note) => note.body)).toEqual(['edição offline']);
+  });
+
   it('página do dia já sincronizada sai do estado pendente (não fica brigando)', () => {
     const id = dailyNoteId('user-1', '2026-12-06');
     const local = mk({ id, title: '', body: '', dirty: true, serverUpdatedAt: null });

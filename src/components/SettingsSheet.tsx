@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useAuth } from '../lib/auth';
 import { exportAll, importAll, putNotes } from '../lib/db';
-import { autoBackups, lastAutoBackup, daysSinceBackup } from '../lib/backup';
+import { lastAutoBackup, lastRestorableAutoBackup, daysSinceBackup } from '../lib/backup';
 import type { SyncMeta } from '../lib/types';
 import LockSettingsSection from './LockSettings';
 import CloudSetup from './CloudSetup';
@@ -60,8 +60,8 @@ export default function SettingsSheet({
     }
   };
 
-  const copies = autoBackups();
   const lastBackup = lastAutoBackup();
+  const restorableBackup = lastRestorableAutoBackup();
   const age = daysSinceBackup();
 
   /**
@@ -69,10 +69,10 @@ export default function SettingsSheet({
    * O que está lá agora vira histórico antes (nada se perde em silêncio).
    */
   const restoreAutoBackup = async () => {
-    if (!lastBackup) return;
+    if (!restorableBackup) return;
     if (
       !window.confirm(
-        `Voltar o diário para a cópia de ${new Date(lastBackup.savedAt).toLocaleString('pt-BR')}?\n\n` +
+        `Voltar o diário para a cópia de ${new Date(restorableBackup.savedAt).toLocaleString('pt-BR')}?\n\n` +
           'As páginas escritas depois disso podem ficar como estavam na cópia. O texto atual continua no Histórico de cada página.',
       )
     ) {
@@ -82,7 +82,7 @@ export default function SettingsSheet({
     const { getAllNotes } = await import('../lib/db');
     const current = await getAllNotes();
     current.forEach((note) => rememberVersion(note));
-    await putNotes(lastBackup.notes.map((note) => ({ ...note, dirty: true })));
+    await putNotes(restorableBackup.notes.map((note) => ({ ...note, dirty: true })));
     setAutoMessage('Cópia restaurada. Sincronizando com a nuvem…');
     onReload();
   };
@@ -125,8 +125,8 @@ export default function SettingsSheet({
         <section className="sheet-section">
           <h3>Backup local</h3>
           <p className="muted small">
-            Guarde uma cópia das suas páginas em arquivo. O arquivo não contém senha nem
-            credenciais.
+            Exporte páginas e imagens anexadas em um arquivo JSON. A cópia manual é completa;
+            não contém senha nem credenciais.
           </p>
           <div className="row-buttons">
             <button type="button" className="btn btn-ghost" onClick={download}>
@@ -152,18 +152,24 @@ export default function SettingsSheet({
           <h3 style={{ marginTop: 18 }}>Backup automático</h3>
           <p className="muted small">
             Feito sozinho, uma vez por dia, ao abrir o app. Ficam as 3 últimas cópias neste
-            aparelho — sem imagens, por causa do espaço.
+            aparelho — sem imagens, por causa do espaço. A exportação manual inclui os anexos.
           </p>
           <p className="muted small">
             {lastBackup
               ? `Última cópia: ${new Date(lastBackup.savedAt).toLocaleString('pt-BR')} · ${lastBackup.count} página(s)` +
+                (lastBackup.excludedCount ? ` · ${lastBackup.excludedCount} fora do limite` : '') +
                 (age !== null ? ` · há ${age} dia(s)` : '')
               : 'Ainda não houve cópia automática neste aparelho.'}
           </p>
-          {copies.length > 0 && (
+          {Boolean(lastBackup?.excludedCount) && (
+            <p className="form-error small" role="alert">
+              Esta cópia automática está incompleta: {lastBackup?.excludedCount} página(s) ficaram fora por limite de espaço. Use Exportar para salvar o diário completo, incluindo imagens.
+            </p>
+          )}
+          {restorableBackup && (
             <div className="row-buttons">
               <button type="button" className="btn btn-ghost" onClick={restoreAutoBackup}>
-                Voltar a última cópia
+                Voltar a uma cópia automática
               </button>
             </div>
           )}

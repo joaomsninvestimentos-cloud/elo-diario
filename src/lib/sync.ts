@@ -23,6 +23,7 @@ interface RemoteNote {
   body_at: string;
   ink_at: string | null;
   deleted: boolean;
+  deleted_state_at: string | null;
 }
 
 /** Postgres recusa string vazia em coluna timestamp: normaliza para null. */
@@ -31,19 +32,31 @@ const stamp = (value: string | null | undefined): string | null => {
   return Number.isNaN(new Date(value).getTime()) ? null : value;
 };
 
-const toRemote = (note: Note, userId: string) => ({
-  id: note.id,
-  user_id: userId,
-  title: note.title,
-  body: note.body,
-  ink: note.ink,
-  created_at: stamp(note.createdAt) ?? new Date().toISOString(),
-  updated_at: stamp(note.updatedAt) ?? new Date().toISOString(),
-  title_at: stamp(note.titleAt) ?? stamp(note.updatedAt) ?? new Date().toISOString(),
-  body_at: stamp(note.bodyAt) ?? stamp(note.updatedAt) ?? new Date().toISOString(),
-  ink_at: stamp(note.inkAt),
-  deleted: note.deleted,
-});
+const newest = (...dates: (string | null)[]): string =>
+  dates.filter(Boolean).sort().at(-1) as string;
+
+const toRemote = (note: Note, userId: string) => {
+  const uploadedAt = new Date().toISOString();
+  return {
+    id: note.id,
+    user_id: userId,
+    title: note.title,
+    body: note.body,
+    ink: note.ink,
+    created_at: stamp(note.createdAt) ?? uploadedAt,
+    // A alteração pode ter sido feita offline há horas/dias: atualizamos o
+    // carimbo de linha no envio para que os outros aparelhos a encontrem no delta.
+    updated_at: newest(
+      stamp(note.updatedAt), stamp(note.titleAt), stamp(note.bodyAt),
+      stamp(note.inkAt), stamp(note.deletedStateAt), uploadedAt,
+    ),
+    title_at: stamp(note.titleAt) ?? stamp(note.updatedAt) ?? uploadedAt,
+    body_at: stamp(note.bodyAt) ?? stamp(note.updatedAt) ?? uploadedAt,
+    ink_at: stamp(note.inkAt),
+    deleted: note.deleted,
+    deleted_state_at: stamp(note.deletedStateAt) ?? stamp(note.updatedAt) ?? uploadedAt,
+  };
+};
 
 const fromRemote = (row: RemoteNote): Note => ({
   id: row.id,
@@ -56,13 +69,10 @@ const fromRemote = (row: RemoteNote): Note => ({
   bodyAt: stamp(row.body_at) ?? stamp(row.updated_at) ?? new Date().toISOString(),
   inkAt: stamp(row.ink_at),
   deleted: Boolean(row.deleted),
+  deletedStateAt: stamp(row.deleted_state_at) ?? stamp(row.updated_at),
   dirty: false,
   serverUpdatedAt: stamp(row.updated_at),
 });
-
-/** maior carimbo entre dois campos (usado para o updated_at do registro) */
-const newest = (...dates: (string | null)[]): string =>
-  dates.filter(Boolean).sort().at(-1) as string;
 
 /** comparação estrutural do desenho (arrays vindos do banco nunca têm a mesma referência) */
 const sameInk = (a: Note['ink'], b: Note['ink']): boolean =>
@@ -87,7 +97,7 @@ export const mergeNotes = (local: Note | undefined, remote: Note | undefined): N
    * aparelho nunca sincronizou, um campo vazio **nunca** ganha de um campo
    * com conteúdo vindo da nuvem.
    */
-  const neverSynced = local.serverUpdatedAt === null;
+  const neverSynced = local.serverUpdatedAt == null;
 
   const pickField = <K extends 'title' | 'body' | 'ink'>(
     field: K,
@@ -107,11 +117,24 @@ export const mergeNotes = (local: Note | undefined, remote: Note | undefined): N
 
   // `differsFromRemote` é o único motivo para reenviar: se o resultado da mescla
   // já é o que está na nuvem, não há nada a empurrar (evita pingue-pongue entre aparelhos).
+  // Ação da lixeira tem seu próprio carimbo. Em registros legados sem esse
+  // campo, o servidor é a referência; nunca inferimos uma restauração a partir
+  // de uma cópia local antiga e não sincronizada.
+  const remoteStateAt = stamp(remote.deletedStateAt) ?? stamp(remote.serverUpdatedAt) ?? stamp(remote.updatedAt);
+  const localStateAt = stamp(local.deletedStateAt) ??
+    (local.serverUpdatedAt === remote.serverUpdatedAt ? remoteStateAt : null);
+  const localWinsState = Boolean(localStateAt && remoteStateAt && localStateAt > remoteStateAt);
+  // Timestamps at equal precision are ambiguous; the server is the tie-breaker.
+  // New actions are made strictly newer than the last known state stamp.
+  const deleted = localWinsState ? local.deleted : remote.deleted;
+  const deletedStateAt = localWinsState ? localStateAt : remoteStateAt ?? localStateAt;
+
   const differsFromRemote =
     title.value !== remote.title ||
     body.value !== remote.body ||
     !sameInk(ink.value, remote.ink) ||
-    local.deleted !== remote.deleted;
+    deleted !== remote.deleted ||
+    deletedStateAt !== remoteStateAt;
 
   return {
     id: local.id,
@@ -123,7 +146,8 @@ export const mergeNotes = (local: Note | undefined, remote: Note | undefined): N
     titleAt: title.at,
     bodyAt: body.at,
     inkAt: ink.at,
-    deleted: local.deleted || remote.deleted,
+    deleted,
+    deletedStateAt,
     dirty: differsFromRemote,
     serverUpdatedAt: remote.updatedAt,
   };
@@ -152,25 +176,73 @@ export const planPushDetailed = (
   merged: Note[],
   remoteIds: Set<string>,
 ): PushPlan => {
-  const onlyLocal = locals.filter((note) => !remoteIds.has(note.id) && note.dirty);
-  const toPush = merged.filter((note) => note.dirty);
-  const pushIdsAll = new Set([...toPush, ...onlyLocal].map((note) => note.id));
+  const changedRemote = new Map(merged.map((note) => [note.id, note]));
+  const pushById = new Map<string, Note>();
+
+  // linhas mescladas que vieram da nuvem e ficaram divergentes
+  merged.filter((note) => note.dirty).forEach((note) => pushById.set(note.id, note));
+  // alterações locais em páginas já conhecidas, mas que não mudaram na nuvem
+  locals
+    .filter((note) => note.dirty && remoteIds.has(note.id) && !changedRemote.has(note.id))
+    .forEach((note) => pushById.set(note.id, note));
+  // páginas exclusivamente locais (inclusive as apagadas offline)
+  locals
+    .filter((note) => note.dirty && !remoteIds.has(note.id))
+    .forEach((note) => pushById.set(note.id, note));
+
+  const push = [...pushById.values()];
+  const pushIds = new Set(push.map((note) => note.id));
   const settle = locals
-    .filter((note) => remoteIds.has(note.id) && !pushIdsAll.has(note.id))
-    .map((note) => merged.find((item) => item.id === note.id) ?? note)
+    .filter((note) => remoteIds.has(note.id) && !pushIds.has(note.id))
+    .map((note) => changedRemote.get(note.id) ?? note)
     .filter((note) => {
       const original = locals.find((item) => item.id === note.id);
-      // estava pendente aqui e a nuvem já tem o mesmo conteúdo: só falta
-      // marcar como sincronizada, senão o aparelho reabre a briga a cada volta
-      return Boolean(original?.dirty || original?.serverUpdatedAt === null);
+      return Boolean(original?.dirty || original?.serverUpdatedAt == null);
     });
-  return { push: [...toPush, ...onlyLocal], settle };
+  return { push, settle };
 };
 
 export const planPush = (locals: Note[], merged: Note[], remoteIds: Set<string>): Note[] =>
   planPushDetailed(locals, merged, remoteIds).push;
 
 const ATTACH_TABLE = 'attachments';
+const PAGE_SIZE = 200;
+const FULL_RECONCILE_MS = 7 * 24 * 60 * 60 * 1000;
+const SYNC_OVERLAP_MS = 2 * 60 * 1000;
+
+/** Consulta lotes estáveis; o intervalo sobreposto e a conferência completa
+ * periódica cobrem alterações concorrentes durante paginação e relógios desalinhados. */
+const fetchRowsPaged = async (
+  supabase: NonNullable<ReturnType<typeof getSupabase>>,
+  table: string,
+  userId: string,
+  since: string | null,
+): Promise<unknown[]> => {
+  const rows: unknown[] = [];
+  let offset = 0;
+  while (true) {
+    const columns = table === TABLE ? '*,deleted_state_at' : '*';
+    let query = supabase.from(table).select(columns).eq('user_id', userId);
+    if (since) query = query.gte('updated_at', since);
+    const { data, error } = await query.order('id', { ascending: true }).range(offset, offset + PAGE_SIZE - 1);
+    if (error) throw error;
+    const page = (data ?? []) as unknown[];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) break;
+    offset += PAGE_SIZE;
+  }
+  return rows;
+};
+
+const pullWindow = (lastPulledAt: string | null, forceFull: boolean): { full: boolean; since: string | null } => {
+  const parsed = lastPulledAt ? Date.parse(lastPulledAt) : NaN;
+  const now = Date.now();
+  const full = forceFull || !Number.isFinite(parsed) || parsed > now + SYNC_OVERLAP_MS || now - parsed >= FULL_RECONCILE_MS;
+  return {
+    full,
+    since: full ? null : new Date(Math.max(0, parsed - SYNC_OVERLAP_MS)).toISOString(),
+  };
+};
 
 interface RemoteAttachment {
   id: string;
@@ -186,19 +258,22 @@ interface RemoteAttachment {
   deleted: boolean;
 }
 
-const attachmentToRemote = (item: Attachment, userId: string) => ({
-  id: item.id,
-  user_id: userId,
-  note_id: item.noteId,
-  data_url: item.dataUrl,
-  width: item.width,
-  height: item.height,
-  caption: item.caption,
-  created_at: stamp(item.createdAt) ?? new Date().toISOString(),
-  updated_at: stamp(item.updatedAt) ?? new Date().toISOString(),
-  caption_at: stamp(item.captionAt) ?? stamp(item.updatedAt) ?? new Date().toISOString(),
-  deleted: item.deleted,
-});
+const attachmentToRemote = (item: Attachment, userId: string) => {
+  const uploadedAt = new Date().toISOString();
+  return {
+    id: item.id,
+    user_id: userId,
+    note_id: item.noteId,
+    data_url: item.dataUrl,
+    width: item.width,
+    height: item.height,
+    caption: item.caption,
+    created_at: stamp(item.createdAt) ?? uploadedAt,
+    updated_at: newest(stamp(item.updatedAt), uploadedAt),
+    caption_at: stamp(item.captionAt) ?? stamp(item.updatedAt) ?? uploadedAt,
+    deleted: item.deleted,
+  };
+};
 
 const attachmentFromRemote = (row: RemoteAttachment): Attachment => ({
   id: row.id,
@@ -216,12 +291,14 @@ const attachmentFromRemote = (row: RemoteAttachment): Attachment => ({
 });
 
 /** anexos: mesma regra de mesclagem por carimbo, só que em tabela separada */
-const syncAttachments = async (supabase: NonNullable<ReturnType<typeof getSupabase>>, userId: string) => {
+const syncAttachments = async (
+  supabase: NonNullable<ReturnType<typeof getSupabase>>,
+  userId: string,
+  since: string | null,
+  full: boolean,
+) => {
   const locals = await getAllAttachments();
-  const { data, error } = await supabase.from(ATTACH_TABLE).select('*').eq('user_id', userId);
-  if (error) throw error;
-
-  const remoteRows = (data ?? []) as RemoteAttachment[];
+  const remoteRows = (await fetchRowsPaged(supabase, ATTACH_TABLE, userId, full ? null : since)) as RemoteAttachment[];
   const localMap = new Map(locals.map((item) => [item.id, item]));
   const remoteIds = new Set(remoteRows.map((row) => row.id));
 
@@ -240,10 +317,17 @@ const syncAttachments = async (supabase: NonNullable<ReturnType<typeof getSupaba
   });
   if (merged.length) await putAttachments(merged);
 
-  const toPush = locals.filter(
-    (item) =>
-      item.dirty || (item.serverUpdatedAt === null && !remoteIds.has(item.id)) || !remoteIds.has(item.id),
-  );
+  const mergedById = new Map(merged.map((item) => [item.id, item]));
+  const toPushById = new Map<string, Attachment>();
+  // Envio de alterações mescladas ou pendentes; numa conferência completa,
+  // também recuperamos anexos locais que não existem mais no servidor.
+  for (const item of merged) if (item.dirty) toPushById.set(item.id, item);
+  for (const item of locals) {
+    if (!remoteIds.has(item.id) && (full || item.dirty || item.serverUpdatedAt == null)) {
+      toPushById.set(item.id, mergedById.get(item.id) ?? item);
+    }
+  }
+  const toPush = [...toPushById.values()];
   // imagem grande demais nunca sobe: fica no aparelho e é avisada no Diagnóstico
   const { tooBig } = inspectAttachments(toPush);
   const tooBigIds = new Set(tooBig.map((item) => item.id));
@@ -252,12 +336,19 @@ const syncAttachments = async (supabase: NonNullable<ReturnType<typeof getSupaba
   const { included } = packForUpload(allowed, (item) => item.dataUrl.length);
   let oversize = tooBig.length;
   if (included.length) {
+    const rows = included.map((item) => attachmentToRemote(item, userId));
     const { error: pushError } = await supabase
       .from(ATTACH_TABLE)
-      .upsert(included.map((item) => attachmentToRemote(item, userId)), { onConflict: 'id' });
+      .upsert(rows, { onConflict: 'id' });
     if (pushError) throw pushError;
+    const savedAt = new Map(rows.map((row) => [row.id, row.updated_at]));
     await putAttachments(
-      included.map((item) => ({ ...item, dirty: false, serverUpdatedAt: item.updatedAt })),
+      included.map((item) => ({
+        ...item,
+        dirty: false,
+        updatedAt: savedAt.get(item.id) ?? item.updatedAt,
+        serverUpdatedAt: savedAt.get(item.id) ?? item.updatedAt,
+      })),
     );
     oversize += allowed.length - included.length;
   }
@@ -274,6 +365,8 @@ export interface SyncResult {
   incoming?: number;
   /** imagens que ficaram no aparelho por serem grandes demais para a nuvem */
   oversize?: number;
+  /** a nuvem rejeitou uma mudança de lixeira mais antiga que a já salva */
+  trashConflicts?: number;
 }
 
 /** etapas da sincronização, para a barra de andamento */
@@ -307,75 +400,89 @@ export const syncNow = async (
   }
 
   const meta = await loadSyncMeta();
+  let pushedCount = 0;
+  let pulledCount = 0;
   try {
     report('notes', 0.1);
     const locals = await getAllNotes();
-
-    const { data, error: pullError } = await supabase.from(TABLE).select('*').eq('user_id', userId);
-    if (pullError) throw pullError;
-
+    // Página ainda sem confirmação de existência remota? Primeiro faça uma
+    // conferência completa para evitar tratar como nova uma página canônica já na nuvem.
+    const window = pullWindow(meta.lastPulledAt, locals.some((note) => note.serverUpdatedAt == null));
+    const remoteRows = (await fetchRowsPaged(supabase, TABLE, userId, window.since)) as RemoteNote[];
     report('notes', 0.35);
-    const remoteRows = (data ?? []) as RemoteNote[];
+
     const localMap = new Map(locals.map((note) => [note.id, note]));
     const remoteIds = new Set(remoteRows.map((row) => row.id));
-
+    const remoteMerged = remoteRows.map((row) => mergeNotes(localMap.get(row.id), fromRemote(row)));
     let incoming = 0;
-    const merged: Note[] = remoteRows.map((row) => {
-      const local = localMap.get(row.id);
-      const result = mergeNotes(local, fromRemote(row));
-      if (!local || local.updatedAt !== result.updatedAt) incoming += 1;
-      return result;
-    });
-    if (merged.length) await putNotes(merged);
+    for (const merged of remoteMerged) {
+      const local = localMap.get(merged.id);
+      if (!local || local.updatedAt !== merged.updatedAt || local.deleted !== merged.deleted) incoming += 1;
+    }
+    if (remoteMerged.length) await putNotes(remoteMerged);
+    pulledCount = remoteMerged.length;
     report('notes', 0.55, incoming);
 
-    const plan = planPushDetailed(locals, merged, remoteIds);
-    const toPush = plan.push;
+    // Incremental page only returns changed remote IDs. Locally synced IDs are
+    // also known to exist remotely; they must not be mistaken for new pages.
+    const knownRemoteIds = new Set(remoteIds);
+    locals.forEach((note) => {
+      if (note.serverUpdatedAt != null) knownRemoteIds.add(note.id);
+    });
+    const plan = planPushDetailed(locals, remoteMerged, knownRemoteIds);
+    let trashConflicts = 0;
     report('push', 0.7, incoming);
-    if (toPush.length) {
-      const rows = toPush.map((note) => toRemote(note, userId));
-      const { error } = await supabase.from(TABLE).upsert(rows, { onConflict: 'id' });
+    if (plan.push.length) {
+      const rows = plan.push.map((note) => toRemote(note, userId));
+      const { data, error } = await supabase
+        .from(TABLE)
+        .upsert(rows, { onConflict: 'id' })
+        .select('id,updated_at,deleted,deleted_state_at');
       if (error) throw error;
-      // grava o que a nuvem tem AGORA (o carimbo é do servidor): sem isso o
-      // aparelho não consegue distinguir "nunca enviado" de "já sincronizado"
+      const savedRows = (data ?? []) as { id: string; updated_at: string; deleted: boolean; deleted_state_at: string | null }[];
       const savedAt = new Map(rows.map((row) => [row.id, row.updated_at]));
-      const pushed = toPush.map((note) => ({
-        ...note,
-        dirty: false,
-        serverUpdatedAt: savedAt.get(note.id) ?? note.updatedAt,
-      }));
+      const actualById = new Map(savedRows.map((row) => [row.id, row]));
+      trashConflicts = plan.push.filter((note) => {
+        const actual = actualById.get(note.id);
+        return actual && actual.deleted !== note.deleted;
+      }).length;
+      const pushed = plan.push.map((note) => {
+        const actual = actualById.get(note.id);
+        const updatedAt = actual?.updated_at ?? savedAt.get(note.id) ?? note.updatedAt;
+        return {
+          ...note,
+          deleted: actual?.deleted ?? note.deleted,
+          deletedStateAt: stamp(actual?.deleted_state_at) ?? note.deletedStateAt,
+          dirty: false,
+          updatedAt,
+          serverUpdatedAt: updatedAt,
+        };
+      });
+      pushedCount = pushed.length;
       await putNotes([...pushed, ...plan.settle]);
     } else if (plan.settle.length) {
       await putNotes(plan.settle);
     }
 
-    // imagens: tentativa própria, para uma falha de anexo não travar as páginas
-    let attachmentsIncoming = 0;
-    let oversize = 0;
     report('images', 0.85, incoming);
-    try {
-      const attachmentResult = await syncAttachments(supabase, userId);
-      attachmentsIncoming = attachmentResult.incoming;
-      oversize = attachmentResult.oversize;
-    } catch {
-      // tabela pode não existir ainda (usuário não rodou o SQL): segue sem imagens
-    }
-
-    report('images', 0.95, incoming);
+    const attachmentResult = await syncAttachments(supabase, userId, window.since, window.full);
     const now = new Date().toISOString();
+    // Só avançamos a marca d'água se as DUAS tabelas completaram a leitura e o envio.
     await saveSyncMeta({ ...meta, lastPulledAt: now, lastSyncedAt: now, lastError: null });
-    report('done', 1, incoming + attachmentsIncoming);
+    report('images', 0.95, incoming);
+    report('done', 1, incoming + attachmentResult.incoming);
     return {
-      pushed: toPush.length,
-      pulled: merged.length,
+      pushed: pushedCount,
+      pulled: pulledCount,
       skipped: false,
-      incoming: incoming + attachmentsIncoming,
-      oversize,
+      incoming: incoming + attachmentResult.incoming,
+      oversize: attachmentResult.oversize,
+      trashConflicts,
     };
   } catch (error) {
     const message = friendlySyncError(error);
     await saveSyncMeta({ ...meta, lastError: message });
-    return { pushed: 0, pulled: 0, skipped: false, error: message };
+    return { pushed: pushedCount, pulled: pulledCount, skipped: false, error: message };
   }
 };
 

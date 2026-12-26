@@ -3,6 +3,8 @@ name: Publicar no GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +13,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -52,6 +54,7 @@ jobs:
   # só publica se o GitHub Pages já estiver ativado no repositório;
   # caso contrário o workflow termina verde e o site fica disponível como artifact
   check-pages:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       enabled: ${{ steps.check.outputs.enabled }}
@@ -71,7 +74,7 @@ jobs:
 
   deploy:
     needs: [build, check-pages]
-    if: needs.check-pages.outputs.enabled == 'true'
+    if: github.event_name != 'pull_request' && needs.check-pages.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
