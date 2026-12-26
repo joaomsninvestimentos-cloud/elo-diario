@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from './lib/auth';
 import {
   getAllNotes,
+  getAllAttachmentCaptions,
   putNote,
   putNotes,
   loadSyncMeta,
@@ -28,6 +29,7 @@ type View = { name: 'home' } | { name: 'editor'; id: string };
 export default function App() {
   const { session, loading, cloud, signOut } = useAuth();
   const [notes, setNotes] = useState<Note[]>([]);
+  const [attachmentCaptions, setAttachmentCaptions] = useState<{ noteId: string; caption: string; deleted: boolean }[]>([]);
   const userId = session?.user.id;
   const [meta, setMeta] = useState<SyncMeta | null>(null);
   const [view, setView] = useState<View>({ name: 'home' });
@@ -59,10 +61,15 @@ export default function App() {
   const refresh = useCallback(async () => {
     const stamp = ++revision.current;
     try {
-      const [stored, storedMeta] = await Promise.all([getAllNotes(), loadSyncMeta()]);
+      const [stored, storedMeta, captions] = await Promise.all([
+        getAllNotes(),
+        loadSyncMeta(),
+        getAllAttachmentCaptions(),
+      ]);
       if (stamp !== revision.current) return;
       setNotes(stored);
       setMeta(storedMeta);
+      setAttachmentCaptions(captions);
     } catch (error) {
       // banco local com problema não pode deixar o app na tela de carregando
       console.error('[elo] falha ao ler o banco local', error);
@@ -201,10 +208,13 @@ export default function App() {
   }, [refresh]);
 
   useEffect(() => {
-    const onPop = () => setView({ name: 'home' });
+    const onPop = () => {
+      setView({ name: 'home' });
+      void refresh();
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  }, [refresh]);
 
   const runSync = useCallback(async () => {
     if (!session?.user.id || !cloud) return;
@@ -227,6 +237,8 @@ export default function App() {
     // deixa o "Pronto" visível por um instante antes de sumir
     progressTimer.current = window.setTimeout(() => setProgress(null), 900);
     if (result.error) setLastResult(`erro: ${result.error}`);
+    else if (result.trashConflicts)
+      setLastResult(`${result.trashConflicts} página(s) mudaram na lixeira em outro aparelho; mantive o estado já salvo na nuvem`);
     else if (result.oversize)
       setLastResult(
         `${result.incoming ? `${result.incoming} novidade(s) · ` : ''}${result.oversize} imagem(ns) grande(s) demais ficaram só neste aparelho`,
@@ -287,6 +299,8 @@ export default function App() {
       const result = await syncNow(session.user.id);
       await refresh();
       if (result.error) setLastResult(`erro: ${result.error}`);
+      else if (result.trashConflicts)
+        setLastResult(`${result.trashConflicts} página(s) mudaram na lixeira em outro aparelho; mantive o estado já salvo na nuvem`);
       else if (result.incoming) setLastResult(`${result.incoming} novidade(s) de outro aparelho`);
       else setLastResult('Tudo sincronizado · nada novo');
       if (result.error) throw new Error(result.error);
@@ -353,7 +367,9 @@ export default function App() {
     if (!note) return;
     const now = new Date().toISOString();
     revision.current += 1;
-    await putNote({ ...note, deleted: false, dirty: true, updatedAt: now });
+    const previousStateAt = Date.parse(note.deletedStateAt || note.serverUpdatedAt || note.updatedAt);
+    const stateAt = new Date(Math.max(Date.parse(now), Number.isFinite(previousStateAt) ? previousStateAt + 1 : 0)).toISOString();
+    await putNote({ ...note, deleted: false, deletedStateAt: stateAt, dirty: true, updatedAt: stateAt });
     await refresh();
     setLastResult('Página restaurada da lixeira');
   };
@@ -365,7 +381,9 @@ export default function App() {
     const now = new Date().toISOString();
     // apagar a página do dia não a recria ao reabrir o app
     if (looksAutoTitled(note)) localStorage.setItem('elo:daily-skipped', dayKey());
-    const trashed: Note = { ...note, deleted: true, dirty: true, updatedAt: now };
+    const previousStateAt = Date.parse(note.deletedStateAt || note.serverUpdatedAt || note.updatedAt);
+    const stateAt = new Date(Math.max(Date.parse(now), Number.isFinite(previousStateAt) ? previousStateAt + 1 : 0)).toISOString();
+    const trashed: Note = { ...note, deleted: true, deletedStateAt: stateAt, dirty: true, updatedAt: stateAt };
     revision.current += 1;
     await putNote(trashed);
     setNotes((prev) => prev.filter((item) => item.id !== id));
@@ -445,6 +463,7 @@ export default function App() {
       ) : (
         <HomeScreen
           notes={notes.filter((note) => !note.deleted)}
+          attachmentCaptions={attachmentCaptions}
           meta={meta}
           syncing={syncing}
           progress={progress}

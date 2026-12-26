@@ -619,17 +619,18 @@ export const saveSyncMeta = async (meta: SyncMeta): Promise<void> => setMeta('sy
 
 /** Exporta tudo para um JSON de backup (sem credenciais). */
 export const exportAll = async () => {
-  const notes = await getAllNotes();
+  const [notes, attachments] = await Promise.all([getAllNotes(), getAllAttachments()]);
   return {
     app: 'elo-diario',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     notes,
+    attachments,
   };
 };
 
 export const importAll = async (payload: unknown): Promise<number> => {
-  const data = payload as { notes?: Note[] };
+  const data = payload as { notes?: Note[]; attachments?: Attachment[] };
   if (!data || !Array.isArray(data.notes)) throw new Error('Arquivo de backup inválido.');
   const clean = data.notes.filter((note) => note && typeof note.id === 'string');
   const prepared = clean.map((note) => ({
@@ -639,7 +640,13 @@ export const importAll = async (payload: unknown): Promise<number> => {
     dirty: true,
     serverUpdatedAt: null,
   })) as Note[];
+  const attachments = Array.isArray(data.attachments)
+    ? data.attachments
+        .filter((item) => item && typeof item.id === 'string' && typeof item.noteId === 'string')
+        .map((item) => ({ ...item, dirty: true, serverUpdatedAt: null }))
+    : [];
   await putNotes(prepared);
+  await putAttachments(attachments);
   return prepared.length;
 };
 
@@ -671,6 +678,28 @@ export const getAllAttachments = async (): Promise<Attachment[]> => {
     return await database.getAll('attachments');
   } catch {
     return [...backupAttachments.values()];
+  }
+};
+
+/** Lê apenas metadados de legenda para busca; não mantém data URLs na tela inicial. */
+export const getAllAttachmentCaptions = async (): Promise<{ noteId: string; caption: string; deleted: boolean }[]> => {
+  if (backend === 'backup') {
+    return [...backupAttachments.values()].map(({ noteId, caption, deleted }) => ({ noteId, caption, deleted }));
+  }
+  try {
+    const database = await openDbSafe();
+    const transaction = database.transaction('attachments', 'readonly');
+    const captions: { noteId: string; caption: string; deleted: boolean }[] = [];
+    let cursor = await transaction.store.openCursor();
+    while (cursor) {
+      const { noteId, caption, deleted } = cursor.value;
+      captions.push({ noteId, caption, deleted });
+      cursor = await cursor.continue();
+    }
+    await transaction.done;
+    return captions;
+  } catch {
+    return [...backupAttachments.values()].map(({ noteId, caption, deleted }) => ({ noteId, caption, deleted }));
   }
 };
 

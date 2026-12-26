@@ -44,6 +44,13 @@ describe('friendlySyncError', () => {
   });
 });
 
+describe('migração necessária para status da lixeira', () => {
+  it('orienta a rodar a migração em vez de mostrar erro técnico da coluna', () => {
+    const message = friendlySyncError({ message: "Could not find the 'deleted_state_at' column of 'notes' in the schema cache" });
+    expect(message).toContain('supabase/migrations/20261127_deleted_state.sql');
+  });
+});
+
 describe('quando o projeto do Supabase está pausado', () => {
   it('explica em português e tranquiliza sobre os dados do aparelho', () => {
     const message = friendlySyncError({ message: 'Service Unavailable', code: '503' });

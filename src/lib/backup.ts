@@ -1,24 +1,23 @@
 /**
  * Backup automático — uma cópia do diário por dia, no próprio aparelho.
- *
- * O backup manual (Ajustes → exportar) depende de a pessoa lembrar. Este roda
- * sozinho uma vez por dia, guarda as últimas cópias e permite voltar tudo de
- * uma vez se algo der muito errado.
- *
- * Nada é enviado para fora.
+ * As imagens não entram por causa do limite local; o backup manual JSON inclui
+ * páginas e anexos sem corte.
  */
 import type { Note } from './types';
 
 const KEY = 'elo:auto-backup';
 const MAX_COPIES = 3;
-/** tamanho máximo de cada cópia (o navegador tem pouco espaço em localStorage) */
+/** limite aproximado por cópia, em unidades UTF-16 do localStorage */
 const MAX_BYTES = 1_400_000;
 
 export interface AutoBackup {
   savedAt: string;
   /** dia no formato 2026-12-06 */
   day: string;
+  /** quantidade preservada (compatível com backups antigos) */
   count: number;
+  /** páginas que ficaram de fora por limite de espaço; ausente em cópias antigas */
+  excludedCount?: number;
   notes: Note[];
 }
 
@@ -49,12 +48,17 @@ export const dayOf = (date = new Date()): string => {
   return `${year}-${month}-${day}`;
 };
 
+const copySize = (copy: AutoBackup): number => JSON.stringify(copy).length;
+
 /**
- * Faz a cópia do dia (uma vez só). Devolve `true` quando realmente gravou.
- * Falha em silêncio: backup nunca pode atrapalhar o uso do app.
+ * Faz a cópia do dia (uma vez só). Se não couber tudo, preserva primeiro as
+ * páginas mais recentes e grava excludedCount para nunca esconder o corte.
  */
 export const runAutoBackup = (notes: Note[], now = new Date()): boolean => {
-  const alive = notes.filter((note) => !note.deleted);
+  const alive = notes
+    .filter((note) => !note.deleted)
+    .slice()
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt));
   if (!alive.length) return false;
 
   const day = dayOf(now);
@@ -63,28 +67,43 @@ export const runAutoBackup = (notes: Note[], now = new Date()): boolean => {
 
   // só o essencial: texto e desenho (imagens ficam de fora por causa do espaço)
   const slim: Note[] = alive.map((note) => ({ ...note, dirty: false }));
-  const candidate: AutoBackup = {
-    savedAt: now.toISOString(),
-    day,
-    count: slim.length,
-    notes: slim,
-  };
+  const base = { savedAt: now.toISOString(), day };
+  let low = 0;
+  let high = slim.length;
+  let best: AutoBackup = { ...base, count: 0, excludedCount: slim.length, notes: [] };
 
-  // se não couber, guarda as páginas mais recentes até caber
-  let notes_ = candidate.notes;
-  let attempt = candidate;
-  while (notes_.length > 1 && JSON.stringify(attempt).length > MAX_BYTES) {
-    notes_ = notes_.slice(0, Math.max(1, Math.floor(notes_.length / 2)));
-    attempt = { ...candidate, notes: notes_, count: notes_.length };
+  // Maior prefixo possível dentro do teto. A busca binária evita serializar
+  // milhares de combinações quando o diário cresce.
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const included = slim.slice(0, mid);
+    const candidate: AutoBackup = {
+      ...base,
+      count: included.length,
+      excludedCount: slim.length - included.length,
+      notes: included,
+    };
+    if (copySize(candidate) <= MAX_BYTES) {
+      best = candidate;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
   }
-  if (JSON.stringify(attempt).length > MAX_BYTES) return false;
 
-  const next = [attempt, ...copies.filter((copy) => copy.day !== day)].slice(0, MAX_COPIES);
-  if (!writeAll(next)) {
-    // sem espaço: tenta manter só a cópia nova
-    return writeAll([attempt]);
+  const older = copies.filter((copy) => copy.day !== day).slice(0, MAX_COPIES - 1);
+  let attempt = best;
+  while (true) {
+    if (writeAll([attempt, ...older])) return true;
+    if (!attempt.notes.length) return false; // falha atômica: as cópias anteriores ficam intactas
+    const included = attempt.notes.slice(0, Math.floor(attempt.notes.length / 2));
+    attempt = {
+      ...attempt,
+      notes: included,
+      count: included.length,
+      excludedCount: slim.length - included.length,
+    };
   }
-  return true;
 };
 
 export const autoBackups = (): AutoBackup[] =>
@@ -92,9 +111,13 @@ export const autoBackups = (): AutoBackup[] =>
     .slice()
     .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
 
+/** Cópia mais recente com pelo menos uma página que possa ser restaurada. */
+export const lastRestorableAutoBackup = (): AutoBackup | null =>
+  autoBackups().find((copy) => copy.notes.length > 0) ?? null;
+
 export const lastAutoBackup = (): AutoBackup | null => autoBackups()[0] ?? null;
 
-/** dias desde o último backup (null quando nunca houve) */
+/** dias desde a última tentativa de cópia (null quando nunca houve) */
 export const daysSinceBackup = (now = new Date()): number | null => {
   const last = lastAutoBackup();
   if (!last) return null;
@@ -111,3 +134,4 @@ export const clearAutoBackups = (): void => {
 };
 
 export const AUTO_BACKUP_KEY = KEY;
+export const AUTO_BACKUP_MAX_BYTES = MAX_BYTES;

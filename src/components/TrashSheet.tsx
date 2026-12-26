@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Note } from '../lib/types';
+import { matchesSearch } from '../lib/search';
 
 interface Props {
   notes: Note[];
@@ -23,9 +24,7 @@ const preview = (note: Note) => {
 export default function TrashSheet({ notes, onRestore, onClose }: Props) {
   const [query, setQuery] = useState('');
   const matches = notes
-    .filter((note) =>
-      `${note.title} ${note.body}`.toLowerCase().includes(query.trim().toLowerCase()),
-    )
+    .filter((note) => matchesSearch(`${note.title} ${note.body}`, query))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
   return (

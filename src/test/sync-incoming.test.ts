@@ -9,10 +9,21 @@ vi.mock('../lib/supabase', () => ({
   isCloudConfigured: () => true,
   getSupabase: () => ({
     from: (table: string) => ({
-      select: () => ({
-        eq: async () => ({ data: table === 'attachments' ? [] : rows, error: null }),
-      }),
-      upsert: async () => ({ error: null }),
+      select: () => {
+        let since: string | null = null;
+        const builder = {
+          eq: () => builder,
+          gte: (_column: string, value: string) => { since = value; return builder; },
+          order: () => builder,
+          range: async (from: number, to: number) => {
+            const source = table === 'attachments' ? [] : rows;
+            const filtered = since ? source.filter((row) => String(row.updated_at) >= since!) : source;
+            return { data: filtered.slice(from, to + 1), error: null };
+          },
+        };
+        return builder;
+      },
+      upsert: () => ({ select: async () => ({ data: null, error: null }) }),
     }),
   }),
 }));

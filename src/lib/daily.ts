@@ -201,7 +201,11 @@ export const dedupeDailyPages = (
     for (const duplicate of sorted) {
       if (duplicate.id === keep.id) continue;
       removed.add(duplicate.id);
-      changed.push({ ...duplicate, deleted: true, dirty: true, updatedAt: now });
+      const previousStateAt = Date.parse(duplicate.deletedStateAt || duplicate.updatedAt);
+      const deletedStateAt = new Date(
+        Math.max(Date.parse(now), Number.isFinite(previousStateAt) ? previousStateAt + 1 : 0),
+      ).toISOString();
+      changed.push({ ...duplicate, deleted: true, deletedStateAt, dirty: true, updatedAt: deletedStateAt });
     }
   }
 

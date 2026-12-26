@@ -23,6 +23,9 @@ export const friendlySyncError = (error: unknown): string => {
   const raw = errorMessage(error);
   const code = (error as { code?: string } | null)?.code;
 
+  if (/deleted_state_at/i.test(raw) && /column|schema cache|does not exist|could not find/i.test(raw)) {
+    return 'A nuvem ainda não recebeu a migração da lixeira. No Supabase → SQL Editor, rode o arquivo supabase/migrations/20261127_deleted_state.sql e tente sincronizar de novo.';
+  }
   if (code === '42P01' || /relation .* does not exist/i.test(raw)) {
     return 'A tabela "notes" não existe no banco. Rode o supabase/schema.sql no SQL Editor.';
   }

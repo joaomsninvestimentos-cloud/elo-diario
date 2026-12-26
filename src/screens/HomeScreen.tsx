@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import Clock from '../components/Clock';
-import { stripMarkup } from '../lib/markup';
 import CareSheet from '../components/CareSheet';
 import NoteCard from '../components/NoteCard';
 import { noteLabel, type Note, type SyncMeta } from '../lib/types';
@@ -8,9 +7,11 @@ import type { SyncProgress } from '../lib/sync';
 import TrashSheet from '../components/TrashSheet';
 import { daysSinceBackup, lastAutoBackup } from '../lib/backup';
 import { isTodayPage } from '../lib/daily';
+import { matchesSearch } from '../lib/search';
 
 interface Props {
   notes: Note[];
+  attachmentCaptions?: { noteId: string; caption: string; deleted: boolean }[];
   meta: SyncMeta | null;
   syncing: boolean;
   progress: SyncProgress | null;
@@ -36,6 +37,7 @@ interface Props {
 
 export default function HomeScreen({
   notes,
+  attachmentCaptions = [],
   meta,
   syncing,
   progress,
@@ -70,8 +72,22 @@ export default function HomeScreen({
     [notes],
   );
 
-  const searchable = (note: Note) =>
-    stripMarkup(`${note.title} ${note.body}`).toLowerCase().includes(query.trim().toLowerCase());
+  const captionsByNote = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const item of attachmentCaptions) {
+      if (item.deleted || !item.caption.trim()) continue;
+      map.set(item.noteId, [...(map.get(item.noteId) ?? []), item.caption]);
+    }
+    return map;
+  }, [attachmentCaptions]);
+
+  const searchable = (note: Note) => {
+    if (!query.trim()) return true;
+    return (
+      matchesSearch(`${note.title} ${note.body}`, query) ||
+      (captionsByNote.get(note.id) ?? []).some((caption) => matchesSearch(caption, query))
+    );
+  };
 
   /**
    * A página do dia é criada sozinha. Enquanto estiver vazia (sem texto,
@@ -96,7 +112,7 @@ export default function HomeScreen({
       older: visible.filter((note) => new Date(note.updatedAt) < todayStart),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notes, query, userId]);
+  }, [notes, query, userId, captionsByNote]);
 
   const pending = notes.filter((note) => note.dirty).length;
 
@@ -237,6 +253,11 @@ export default function HomeScreen({
             : 'Ainda não há backup automático neste aparelho. Ele é feito sozinho uma vez por dia, ao abrir o app.'}
         </p>
       )}
+      {Boolean(backup?.excludedCount) && (
+        <p className="backup-warning small" role="alert">
+          Backup automático incompleto: {backup?.excludedCount} página(s) ficaram fora por limite de espaço. Em ⚙ → Backup local → Exportar, a cópia manual inclui páginas e imagens.
+        </p>
+      )}
 
       <p className="sync-line">
         {!cloud
@@ -260,7 +281,13 @@ export default function HomeScreen({
           <p>Nova página</p>
         </button>
         {today.map((note) => (
-          <NoteCard key={note.id} note={note} onClick={() => onOpen(note.id)} />
+          <NoteCard
+            key={note.id}
+            note={note}
+            captions={captionsByNote.get(note.id) ?? []}
+            searchQuery={query}
+            onClick={() => onOpen(note.id)}
+          />
         ))}
       </div>
 
@@ -269,7 +296,13 @@ export default function HomeScreen({
           <h2 className="section-title">Antes</h2>
           <div className="note-grid">
             {older.map((note) => (
-              <NoteCard key={note.id} note={note} onClick={() => onOpen(note.id)} />
+              <NoteCard
+                key={note.id}
+                note={note}
+                captions={captionsByNote.get(note.id) ?? []}
+                searchQuery={query}
+                onClick={() => onOpen(note.id)}
+              />
             ))}
           </div>
         </>
